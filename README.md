@@ -2,7 +2,7 @@
 
 将传统网页版 NGA（`bbs.nga.cn` / `ngabbs.com` / `nga.178.com`）重构为接近平板电脑客户端的 **现代三栏分屏（Master-Detail）阅读界面**，通过 `Shadow DOM` 完全隔离原站陈旧样式，单文件零构建依赖，安装即用。
 
-![界面预览](https://raw.githubusercontent.com/Donatello2020/nga-tablet/main/preview-tablet-v1.0.0.png)
+<img src="https://raw.githubusercontent.com/Donatello2020/nga-tablet/main/preview-tablet-v1.0.0.png" alt="界面预览" width="800">
 
 ---
 
