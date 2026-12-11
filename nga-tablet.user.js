@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         NGA 平板阅读器：现代三栏分屏界面
 // @namespace    nga-tablet-reader
-// @version      1.0.11
+// @version      1.0.12
 // @description  将 NGA 论坛重构为现代平板风格三栏阅读器：左侧自定义板块与用户菜单，中间主题列表，右侧富文本正文阅读与点赞，发帖/回复无缝唤起原生窗口。支持浅色、深色与 NGA 标志暖黄三套极简主题。
 // @author       Donatello2020
 // @license      CC-BY-NC-SA-4.0
@@ -25,7 +25,7 @@
 
     if (window.self !== window.top) return;
 
-    const APP_VERSION = '1.0.11';
+    const APP_VERSION = '1.0.12';
     const STORAGE_PREFIX = 'nga-tablet:v1:';
     const NATIVE_PARAM = 'nga_native';
     const ATTACH_BASE = 'https://img.nga.cn/attachments';
@@ -3918,23 +3918,107 @@
             }
         },
 
-        async fetchFavoriteBoards() {
-            const json = await ngaRequest('/nuke.php?__lib=forum_favor2&__act=forum_favor');
-            const raw = json.data?.[0] || json.data?.['0'] || {};
+        parseFavoriteBoardsPayload(payload) {
+            if (!payload || typeof payload !== 'object') return [];
+            let raw = payload.data?.[0] ?? payload.data?.['0'] ?? payload.result ?? payload.data;
+            if (
+                raw &&
+                typeof raw === 'object' &&
+                !Array.isArray(raw) &&
+                (raw.fid !== undefined || raw.stid !== undefined || raw.id !== undefined) &&
+                payload.data &&
+                typeof payload.data === 'object'
+            ) {
+                raw = payload.data;
+            }
+            const entries = Array.isArray(raw)
+                ? raw
+                : (raw && typeof raw === 'object' ? Object.values(raw) : []);
             const list = [];
-            for (const item of Object.values(raw)) {
+            const seen = new Set();
+            for (const item of entries) {
                 if (!item || typeof item !== 'object') continue;
                 const fid = Number(item.fid || 0);
-                const stid = Number(item.stid || 0);
+                let stid = Number(item.stid || 0);
+                const rawId = Number(item.id || 0);
+                // NGA 原站 commonui.hisLink.merge 规范：收藏合集时 fid 为 0，合集 ID 放在 id 字段
+                if (!fid && !stid && rawId && rawId !== fid) {
+                    stid = rawId;
+                }
                 if (!fid && !stid) continue;
+                const key = boardKeyOf(fid, stid);
+                if (seen.has(key)) continue;
+                seen.add(key);
                 list.push({
                     fid,
                     stid,
-                    name: decodeEntities(item.name || (stid ? `合集 ${stid}` : `版面 ${fid}`)),
-                    desc: stid ? `合集 #${stid}` : `FID ${fid}`,
+                    name: decodeEntities(item.name || item.title || (stid ? `合集 ${stid}` : `版面 ${fid}`)),
+                    desc: decodeEntities(item.info || item.descrip || (stid ? `合集 #${stid}` : `FID ${fid}`)),
                 });
             }
             return list;
+        },
+
+        async fetchFavoriteBoards() {
+            const endpoints = [
+                {
+                    url: '/nuke.php?__lib=forum_favor2&__act=forum_favor',
+                    opts: {
+                        method: 'POST',
+                        body: new URLSearchParams({ action: 'sync', raw: '3' }).toString(),
+                    },
+                },
+                {
+                    url: '/nuke.php?__lib=forum_favor2&__act=forum_favor&__output=3',
+                    opts: {
+                        method: 'POST',
+                        body: new URLSearchParams({ action: 'sync' }).toString(),
+                    },
+                },
+                {
+                    url: '/nuke.php?__lib=forum_favor2&__act=forum_favor&action=get',
+                    opts: { method: 'GET' },
+                },
+            ];
+
+            let lastError = '';
+            let anySucceeded = false;
+
+            for (const ep of endpoints) {
+                try {
+                    const json = await ngaRequest(ep.url, ep.opts);
+                    anySucceeded = true;
+                    const parsed = this.parseFavoriteBoardsPayload(json);
+                    if (parsed.length > 0) return parsed;
+                } catch (err) {
+                    lastError = err instanceof Error ? err.message : String(err);
+                }
+            }
+
+            // 兜底：尝试官方移动端同源接口 /app_api.php?__lib=favorforum&__act=sync
+            try {
+                const appRes = await fetch(new URL('/app_api.php?__lib=favorforum&__act=sync', location.origin).href, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                });
+                const appBuf = await appRes.arrayBuffer();
+                const appText = decodeNgaBuffer(appBuf, appRes.headers.get('content-type') || '');
+                const appJson = parseNgaJsonText(appText);
+                if (appJson && Number(appJson.code) !== 0 && appJson.msg) {
+                    lastError = String(appJson.msg);
+                } else if (appJson) {
+                    anySucceeded = true;
+                    const parsed = this.parseFavoriteBoardsPayload(appJson);
+                    if (parsed.length > 0) return parsed;
+                }
+            } catch (err) {
+                if (!lastError) lastError = err instanceof Error ? err.message : String(err);
+            }
+
+            if (!anySucceeded && lastError) {
+                throw new Error(lastError);
+            }
+            return [];
         },
 
         async searchBoardsOnline(keyword) {
@@ -7175,7 +7259,9 @@
             }
         });
         els.syncFavBoardsBtn.addEventListener('click', async () => {
+            if (els.syncFavBoardsBtn.disabled) return;
             try {
+                els.syncFavBoardsBtn.disabled = true;
                 els.syncFavBoardsBtn.textContent = '同步中…';
                 const remote = await NgaApi.fetchFavoriteBoards();
                 if (!remote.length) {
@@ -7199,6 +7285,7 @@
             } catch (err) {
                 showToast(`同步失败：${err instanceof Error ? err.message : String(err)}`);
             } finally {
+                els.syncFavBoardsBtn.disabled = false;
                 els.syncFavBoardsBtn.textContent = '☁ 一键同步账号收藏版面';
             }
         });

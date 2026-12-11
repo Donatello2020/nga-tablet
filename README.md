@@ -63,6 +63,8 @@
 
 ## 版本记录
 
+- **v1.0.12**
+  - 修复点击“☁ 一键同步账号收藏版面”提示“未获取到收藏版面”的问题：对齐 NGA 原站接口协议改为 `POST` 携带 `action=sync`（并保留 `action=get` 与移动端 `/app_api.php?__lib=favorforum&__act=sync` 多通道兜底），同时兼容收藏合集以 `id` 字段返回 `stid` 的数据结构。
 - **v1.0.11**
   - 完善脚本发布元数据（补充作者、CC-BY-NC-SA-4.0 协议、GitHub 主页与 Issues 反馈链接），适配 GitHub 托管与多平台自动同步。
 - **v1.0.10**
