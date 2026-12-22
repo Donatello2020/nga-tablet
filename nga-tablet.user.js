@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         NGA 平板阅读器：现代三栏分屏界面
 // @namespace    nga-tablet-reader
-// @version      1.0.12
+// @version      1.0.13
 // @description  将 NGA 论坛重构为现代平板风格三栏阅读器：左侧自定义板块与用户菜单，中间主题列表，右侧富文本正文阅读与点赞，发帖/回复无缝唤起原生窗口。支持浅色、深色与 NGA 标志暖黄三套极简主题。
 // @author       Donatello2020
 // @license      CC-BY-NC-SA-4.0
@@ -25,7 +25,7 @@
 
     if (window.self !== window.top) return;
 
-    const APP_VERSION = '1.0.12';
+    const APP_VERSION = '1.0.13';
     const STORAGE_PREFIX = 'nga-tablet:v1:';
     const NATIVE_PARAM = 'nga_native';
     const ATTACH_BASE = 'https://img.nga.cn/attachments';
@@ -2640,13 +2640,38 @@
             cursor: grabbing;
             transition: none !important;
         }
+        .lightbox-status {
+            position: absolute;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 5;
+            display: none;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 14px;
+            border-radius: 999px;
+            background: rgba(24, 28, 36, 0.82);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(8px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+            color: #e5e7eb;
+            font-size: 12px;
+            font-weight: var(--fw-ui, 600);
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        .lightbox-status.show { display: inline-flex; }
         .lightbox-bar {
             position: absolute;
             bottom: 20px;
             z-index: 5;
             display: flex;
             align-items: center;
-            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+            max-width: calc(100vw - 24px);
+            gap: 8px;
             padding: 6px 14px;
             border-radius: 999px;
             background: rgba(24, 28, 36, 0.86);
@@ -2665,8 +2690,18 @@
             border-radius: 6px;
             cursor: pointer;
             font-weight: var(--fw-ui, 700);
+            white-space: nowrap;
         }
         .lb-btn:hover { background: rgba(255, 255, 255, 0.16); }
+        .lb-btn.is-disabled {
+            opacity: 0.42;
+        }
+        .lb-floor-btn {
+            background: rgba(255, 255, 255, 0.12);
+        }
+        .lb-floor-btn:hover {
+            background: rgba(255, 255, 255, 0.24);
+        }
 
         /* 顶部轻量提示 Toast（避开顶栏操作按钮） */
         .toast-stack {
@@ -4744,6 +4779,7 @@
         posts: [],
         readerPage: 1,
         readerTotalPages: 1,
+        readerLoadedPages: new Set(),
         readerAuthorId: 0,
         readerAuthorName: '',
         readerLoading: false,
@@ -4769,8 +4805,27 @@
         checkInState: Store.get('checkInState', {}) || {},
         checkInSubmitting: false,
 
-        // 灯箱状态
-        lightbox: { images: [], index: 0, scale: 1, panX: 0, panY: 0 },
+        // 灯箱状态（流式看图 + 楼层定位）
+        lightbox: {
+            images: [],
+            seenKeys: new Set(),
+            index: 0,
+            scale: 1,
+            panX: 0,
+            panY: 0,
+            tid: 0,
+            authorid: 0,
+            authorName: '',
+            totalPages: 1,
+            loadedPages: new Set(),
+            forwardPages: [],
+            backwardPages: [],
+            phase: 'idle', // 'idle' | 'forward' | 'backward' | 'done' | 'error'
+            currentScanPage: 0,
+            pendingDir: 0, // 0 | 1 | -1
+            sessionId: 0,
+            errorCount: 0,
+        },
         // 添加板块弹窗状态
         addModalCat: '全部',
         addModalQuery: '',
@@ -5812,7 +5867,7 @@
 
         if (isBlocked) {
             return `
-                <details class="floor-card is-blocked-floor ${post.lou === 0 ? 'is-op-floor' : ''}" id="floor-pid-${post.pid}" data-pid="${post.pid}" data-lou="${post.lou}" data-blocked-uid="${uidNum}">
+                <details class="floor-card is-blocked-floor ${post.lou === 0 ? 'is-op-floor' : ''}" id="floor-pid-${post.pid}" data-pid="${post.pid}" data-lou="${post.lou}" data-page="${post._page || state.readerPage || 1}" data-blocked-uid="${uidNum}">
                     <summary class="blocked-floor-summary">
                         <div class="blocked-summary-left">
                             <span>🚫 已折叠屏蔽用户</span>
@@ -5833,7 +5888,7 @@
         }
 
         return `
-            <section class="floor-card ${post.lou === 0 ? 'is-op-floor' : ''}" id="floor-pid-${post.pid}" data-pid="${post.pid}" data-lou="${post.lou}">
+            <section class="floor-card ${post.lou === 0 ? 'is-op-floor' : ''}" id="floor-pid-${post.pid}" data-pid="${post.pid}" data-lou="${post.lou}" data-page="${post._page || state.readerPage || 1}">
                 ${innerContentHtml}
             </section>
         `;
@@ -5961,8 +6016,10 @@
         }
 
         if (!append) {
+            if (els.lightbox?.classList.contains('open')) closeLightbox();
             state.posts = [];
             state.readerPage = page;
+            state.readerLoadedPages = new Set();
             els.readerScroll.scrollTop = 0;
             renderReaderFull();
         } else {
@@ -5979,6 +6036,10 @@
             });
             if (reqId !== state.readerReqId) return;
 
+            for (const p of res.posts) {
+                p._page = res.page;
+            }
+
             const targetPid = Number(highlightPid || pid) || 0;
             if (!append && targetPid > 0 && !res.posts.some(p => Number(p.pid) === targetPid)) {
                 try {
@@ -5988,6 +6049,7 @@
                         const existingPids = new Set(res.posts.map(p => Number(p.pid)));
                         const extra = singleRes.posts.filter(p => !existingPids.has(Number(p.pid)));
                         if (extra.length) {
+                            for (const ep of extra) ep._page = singleRes.page || res.page;
                             res.posts = [...extra, ...res.posts];
                         }
                     }
@@ -5999,6 +6061,11 @@
             state.thread = res;
             state.readerPage = res.page;
             state.readerTotalPages = res.totalPages;
+            if (!append) {
+                state.readerLoadedPages = new Set([res.page]);
+            } else {
+                state.readerLoadedPages.add(res.page);
+            }
 
             markThreadRead(res.tid, res.replies);
             if (!append) {
@@ -6316,35 +6383,512 @@
         els.nativeIframe.src = 'about:blank';
     }
 
-    // 全屏图片灯箱（全视口缩放与拖拽平移）
+    // 全屏图片灯箱（流式加载全帖图片、楼层定位、全视口缩放与拖拽平移）
+    const LIGHTBOX_CACHE_LIMIT = 80;
+    const lightboxPageCache = new Map();
+    let lightboxSessionSeq = 0;
+    let lightboxStreamTimer = null;
+    let lightboxLastPreloadUrl = '';
+
+    function isLightboxSessionActive(sessionId) {
+        return Boolean(
+            sessionId
+            && state.lightbox.sessionId === sessionId
+            && els.lightbox?.classList.contains('open')
+        );
+    }
+
+    function clearLightboxStreamTimer() {
+        if (lightboxStreamTimer) {
+            clearTimeout(lightboxStreamTimer);
+            lightboxStreamTimer = null;
+        }
+    }
+
+    function delayForLightboxStream(ms, sessionId) {
+        return new Promise(resolve => {
+            clearLightboxStreamTimer();
+            lightboxStreamTimer = setTimeout(() => {
+                lightboxStreamTimer = null;
+                resolve(isLightboxSessionActive(sessionId));
+            }, ms);
+        });
+    }
+
+    function makeLightboxImgKey(pid, url) {
+        return `${Number(pid) || 0}:${url}`;
+    }
+
+    function setLightboxPageCache(key, value) {
+        if (lightboxPageCache.has(key)) lightboxPageCache.delete(key);
+        lightboxPageCache.set(key, value);
+        while (lightboxPageCache.size > LIGHTBOX_CACHE_LIMIT) {
+            const oldestKey = lightboxPageCache.keys().next().value;
+            lightboxPageCache.delete(oldestKey);
+        }
+    }
+
+    function extractRawUrlsFromHtml(html) {
+        if (!html) return [];
+        const tpl = document.createElement('template');
+        tpl.innerHTML = html;
+        const urls = [];
+        for (const img of tpl.content.querySelectorAll('.bb-img')) {
+            const fullUrl = img.getAttribute('data-full-src') || img.getAttribute('src') || '';
+            if (fullUrl) urls.push(fullUrl);
+        }
+        return urls;
+    }
+
+    function extractRawPageImageItems(posts, page, tid) {
+        const items = [];
+        const seen = new Set();
+        for (const post of posts || []) {
+            const pid = Number(post.pid) || 0;
+            const lou = Number(post.lou ?? 0);
+            const authorid = !post.isAnony && Number(post.authorid) > 0 ? Number(post.authorid) : 0;
+            const authorName = post.authorName || '';
+            const bodyUrls = extractRawUrlsFromHtml(parseBBCode(post.content, post.attachs));
+            for (const url of bodyUrls) {
+                const key = makeLightboxImgKey(pid, url);
+                if (seen.has(key)) continue;
+                seen.add(key);
+                items.push({
+                    url,
+                    pid,
+                    lou,
+                    page,
+                    tid,
+                    authorName,
+                    postAuthorId: authorid,
+                    postAuthorName: authorName,
+                    postIsAnony: Boolean(post.isAnony),
+                    commentAuthorId: 0,
+                    commentAuthorName: '',
+                    commentIsAnony: false,
+                });
+            }
+            if (Array.isArray(post.comments) && post.comments.length) {
+                for (const c of post.comments) {
+                    const cAuthorId = !c.isAnony && Number(c.authorid) > 0 ? Number(c.authorid) : 0;
+                    const cUrls = extractRawUrlsFromHtml(parseBBCode(c.content));
+                    for (const url of cUrls) {
+                        const key = makeLightboxImgKey(pid, url);
+                        if (seen.has(key)) continue;
+                        seen.add(key);
+                        items.push({
+                            url,
+                            pid,
+                            lou,
+                            page,
+                            tid,
+                            authorName,
+                            postAuthorId: authorid,
+                            postAuthorName: authorName,
+                            postIsAnony: Boolean(post.isAnony),
+                            commentAuthorId: cAuthorId,
+                            commentAuthorName: c.author || '',
+                            commentIsAnony: Boolean(c.isAnony),
+                        });
+                    }
+                }
+            }
+        }
+        return items;
+    }
+
+    function filterBlockedLightboxItems(rawItems) {
+        return rawItems.filter(item => {
+            if (!item.postIsAnony && item.postAuthorId > 0 && isUserBlocked(item.postAuthorId, item.postAuthorName)) {
+                return false;
+            }
+            if (!item.commentIsAnony && item.commentAuthorId > 0 && isUserBlocked(item.commentAuthorId, item.commentAuthorName)) {
+                return false;
+            }
+            return true;
+        }).map(item => ({
+            url: item.url,
+            pid: item.pid,
+            lou: item.lou,
+            page: item.page,
+            tid: item.tid,
+            authorName: item.authorName,
+        }));
+    }
+
+    function collectDomLightboxEntry(img, tid) {
+        const floorEl = img.closest('.floor-card');
+        const url = img.dataset.fullSrc || img.src;
+        return {
+            url,
+            pid: Number(floorEl?.dataset.pid) || 0,
+            lou: floorEl?.dataset.lou !== undefined ? Number(floorEl.dataset.lou) : 0,
+            page: Number(floorEl?.dataset.page) || state.readerPage || 1,
+            tid,
+            authorName: floorEl?.querySelector('.floor-uname')?.textContent?.trim() || '',
+        };
+    }
+
     function openLightbox(clickedImg) {
+        closeLightbox();
+        const tid = Number(state.activeTid) || 0;
+        const authorid = Number(state.readerAuthorId) || 0;
+        const authorName = state.readerAuthorName || '';
         const allImgs = [...els.readerInner.querySelectorAll('.bb-img')];
-        const urls = allImgs.map(img => img.dataset.fullSrc || img.src);
-        const startIdx = Math.max(0, allImgs.indexOf(clickedImg));
+        const clickedIsBlocked = Boolean(clickedImg.closest('.is-blocked-floor, .is-blocked-comment'));
+
+        const images = [];
+        const seenKeys = new Set();
+        let startIdx = 0;
+
+        for (const img of allImgs) {
+            if (img.closest('.is-blocked-floor, .is-blocked-comment')) continue;
+            const entry = collectDomLightboxEntry(img, tid);
+            if (!entry.url) continue;
+            const key = makeLightboxImgKey(entry.pid, entry.url);
+            if (seenKeys.has(key)) {
+                if (img === clickedImg) {
+                    const existingIdx = images.findIndex(it => makeLightboxImgKey(it.pid, it.url) === key);
+                    if (existingIdx >= 0) startIdx = existingIdx;
+                }
+                continue;
+            }
+            seenKeys.add(key);
+            if (img === clickedImg) startIdx = images.length;
+            images.push(entry);
+        }
+
+        if (clickedIsBlocked || !images.length) {
+            const clickedEntry = collectDomLightboxEntry(clickedImg, tid);
+            if (clickedIsBlocked) {
+                images.splice(0, images.length, clickedEntry);
+                seenKeys.clear();
+                seenKeys.add(makeLightboxImgKey(clickedEntry.pid, clickedEntry.url));
+                startIdx = 0;
+            } else if (!images.length && clickedEntry.url) {
+                images.push(clickedEntry);
+                seenKeys.add(makeLightboxImgKey(clickedEntry.pid, clickedEntry.url));
+                startIdx = 0;
+            }
+        }
+
+        const totalPages = Math.max(1, Number(state.readerTotalPages) || 1);
+        const loadedPages = new Set(
+            state.readerLoadedPages?.size ? state.readerLoadedPages : [Number(state.readerPage) || 1]
+        );
+        const anchorPage = images[startIdx]?.page || Number(state.readerPage) || 1;
+        const forwardPages = [];
+        const backwardPages = [];
+        if (tid > 0 && totalPages > 1) {
+            for (let p = anchorPage + 1; p <= totalPages; p++) {
+                if (!loadedPages.has(p)) forwardPages.push(p);
+            }
+            for (let p = anchorPage - 1; p >= 1; p--) {
+                if (!loadedPages.has(p)) backwardPages.push(p);
+            }
+        }
+
+        const sessionId = ++lightboxSessionSeq;
         state.lightbox = {
-            images: urls.length ? urls : [clickedImg.src],
-            index: startIdx,
+            images,
+            seenKeys,
+            index: Math.max(0, startIdx),
             scale: 1,
             panX: 0,
             panY: 0,
+            tid,
+            authorid,
+            authorName,
+            totalPages,
+            loadedPages,
+            forwardPages,
+            backwardPages,
+            phase: forwardPages.length ? 'forward' : (backwardPages.length ? 'backward' : 'done'),
+            currentScanPage: 0,
+            pendingDir: 0,
+            sessionId,
+            errorCount: 0,
         };
-        renderLightbox();
+        lightboxLastPreloadUrl = '';
         els.lightbox.classList.add('open');
+        renderLightbox();
+
+        if (forwardPages.length || backwardPages.length) {
+            startLightboxStream(sessionId);
+        }
+    }
+
+    function closeLightbox() {
+        clearLightboxStreamTimer();
+        if (state.lightbox) {
+            state.lightbox.sessionId = ++lightboxSessionSeq;
+            state.lightbox.pendingDir = 0;
+        }
+        if (els.lightbox) els.lightbox.classList.remove('open');
+        if (els.lightboxImg) els.lightboxImg.classList.remove('dragging', 'zoomed');
+    }
+
+    function stepLightbox(dir) {
+        const lb = state.lightbox;
+        if (!lb.images.length) return;
+        if (dir === 1) {
+            if (lb.index < lb.images.length - 1) {
+                lb.index += 1;
+                lb.scale = 1;
+                lb.panX = 0;
+                lb.panY = 0;
+                lb.pendingDir = 0;
+                renderLightbox();
+                return;
+            }
+            if (lb.phase === 'forward') {
+                lb.pendingDir = 1;
+                renderLightbox();
+                showToast('正在加载后续图片…', 1600);
+                return;
+            }
+            lb.pendingDir = 0;
+            showToast('已是最后一张', 1600);
+            renderLightbox();
+            return;
+        }
+        if (dir === -1) {
+            if (lb.index > 0) {
+                lb.index -= 1;
+                lb.scale = 1;
+                lb.panX = 0;
+                lb.panY = 0;
+                lb.pendingDir = 0;
+                renderLightbox();
+                return;
+            }
+            if (lb.phase === 'forward' || lb.phase === 'backward') {
+                lb.pendingDir = -1;
+                renderLightbox();
+                showToast(
+                    lb.phase === 'forward' ? '将先加载至最后一张，再向前加载…' : '正在向前加载图片…',
+                    1800
+                );
+                return;
+            }
+            lb.pendingDir = 0;
+            showToast('已是第一张', 1600);
+            renderLightbox();
+        }
+    }
+
+    function jumpToLightboxFloor() {
+        const lb = state.lightbox;
+        const cur = lb.images[lb.index];
+        if (!cur || !cur.pid) {
+            showToast('未获取到该图片的楼层信息');
+            return;
+        }
+        const targetTid = cur.tid || lb.tid || state.activeTid;
+        const targetPage = cur.page || 1;
+        const targetAuthorId = Number(lb.authorid) || 0;
+        const targetAuthorName = lb.authorName || '';
+        closeLightbox();
+
+        if (targetTid === state.activeTid && Number(state.readerAuthorId) === targetAuthorId) {
+            const localFloor = els.readerInner.querySelector(`[data-pid="${cur.pid}"]`);
+            if (localFloor) {
+                localFloor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                localFloor.classList.add('flash-highlight');
+                setTimeout(() => localFloor.classList.remove('flash-highlight'), 2000);
+                return;
+            }
+        }
+        loadThread({
+            tid: targetTid,
+            page: targetPage,
+            authorid: targetAuthorId,
+            authorName: targetAuthorName,
+            highlightPid: cur.pid,
+        });
+    }
+
+    async function fetchLightboxPageItems(tid, authorid, page) {
+        const cacheKey = `${tid}:${authorid}:${page}`;
+        const cached = lightboxPageCache.get(cacheKey);
+        if (cached) {
+            return { fromCache: true, totalPages: cached.totalPages, items: filterBlockedLightboxItems(cached.items) };
+        }
+        const res = await NgaApi.fetchThread({ tid, page, authorid });
+        const actualPage = Number(res.page) || page;
+        const rawItems = extractRawPageImageItems(res.posts, actualPage, tid);
+        setLightboxPageCache(cacheKey, { totalPages: res.totalPages, items: rawItems });
+        return { fromCache: false, totalPages: res.totalPages, items: filterBlockedLightboxItems(rawItems) };
+    }
+
+    async function startLightboxStream(sessionId) {
+        const lb = state.lightbox;
+        while (isLightboxSessionActive(sessionId)) {
+            let nextPage = 0;
+            let direction = '';
+            if (lb.forwardPages.length > 0) {
+                lb.phase = 'forward';
+                nextPage = lb.forwardPages.shift();
+                direction = 'forward';
+            } else if (lb.backwardPages.length > 0) {
+                if (lb.pendingDir === 1) {
+                    lb.pendingDir = 0;
+                    showToast('已是最后一张', 1600);
+                }
+                lb.phase = 'backward';
+                nextPage = lb.backwardPages.shift();
+                direction = 'backward';
+            } else {
+                lb.phase = 'done';
+                lb.currentScanPage = 0;
+                if (lb.pendingDir === 1) {
+                    lb.pendingDir = 0;
+                    showToast('已是最后一张', 1600);
+                } else if (lb.pendingDir === -1) {
+                    lb.pendingDir = 0;
+                    showToast('已是第一张', 1600);
+                }
+                renderLightbox();
+                return;
+            }
+
+            if (lb.loadedPages.has(nextPage)) continue;
+            lb.currentScanPage = nextPage;
+            renderLightbox();
+
+            try {
+                const { fromCache, totalPages, items } = await fetchLightboxPageItems(lb.tid, lb.authorid, nextPage);
+                if (!isLightboxSessionActive(sessionId)) return;
+
+                lb.errorCount = 0;
+                lb.loadedPages.add(nextPage);
+                if (totalPages > lb.totalPages) {
+                    for (let p = lb.totalPages + 1; p <= totalPages; p++) {
+                        if (!lb.loadedPages.has(p) && !lb.forwardPages.includes(p)) {
+                            lb.forwardPages.push(p);
+                        }
+                    }
+                    lb.totalPages = totalPages;
+                }
+
+                const fresh = [];
+                for (const item of items) {
+                    const key = makeLightboxImgKey(item.pid, item.url);
+                    if (lb.seenKeys.has(key)) continue;
+                    lb.seenKeys.add(key);
+                    fresh.push(item);
+                }
+
+                if (fresh.length) {
+                    if (direction === 'forward') {
+                        lb.images.push(...fresh);
+                        if (lb.pendingDir === 1 && lb.index < lb.images.length - 1) {
+                            lb.index += 1;
+                            lb.scale = 1;
+                            lb.panX = 0;
+                            lb.panY = 0;
+                            lb.pendingDir = 0;
+                        }
+                    } else {
+                        lb.images.unshift(...fresh);
+                        lb.index += fresh.length;
+                        if (lb.pendingDir === -1 && lb.index > 0) {
+                            lb.index -= 1;
+                            lb.scale = 1;
+                            lb.panX = 0;
+                            lb.panY = 0;
+                            lb.pendingDir = 0;
+                        }
+                    }
+                }
+
+                renderLightbox();
+
+                if (!fromCache && (lb.forwardPages.length || lb.backwardPages.length)) {
+                    const ok = await delayForLightboxStream(lb.pendingDir !== 0 ? 60 : 220, sessionId);
+                    if (!ok) return;
+                }
+            } catch {
+                if (!isLightboxSessionActive(sessionId)) return;
+                lb.errorCount += 1;
+                if (lb.errorCount >= 3) {
+                    lb.phase = 'error';
+                    lb.currentScanPage = 0;
+                    if (lb.pendingDir !== 0) {
+                        lb.pendingDir = 0;
+                        showToast('后台加载中断，可重新打开重试', 2200);
+                    }
+                    renderLightbox();
+                    return;
+                }
+                const ok = await delayForLightboxStream(400, sessionId);
+                if (!ok) return;
+            }
+        }
     }
 
     function renderLightbox() {
-        const { images, index, scale, panX = 0, panY = 0 } = state.lightbox;
-        const url = images[index] || '';
+        const lb = state.lightbox;
+        const { images, index, scale, panX = 0, panY = 0 } = lb;
+        const cur = images[index] || null;
+        const url = cur?.url || '';
         if (els.lightboxImg.getAttribute('src') !== url) {
             els.lightboxImg.src = url;
         }
         els.lightboxImg.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${scale})`;
         els.lightboxImg.classList.toggle('zoomed', scale > 1);
-        els.lightboxCounter.textContent = `${index + 1} / ${images.length}`;
+        els.lightboxCounter.textContent = `${images.length ? index + 1 : 0} / ${images.length}`;
         if (els.lightboxZoomReset) {
             els.lightboxZoomReset.textContent = scale === 1 ? '1:1' : `${Math.round(scale * 100)}%`;
         }
-        els.lightboxOrigLink.href = url;
+        els.lightboxOrigLink.href = url || '#';
+
+        if (els.lbJumpFloor) {
+            if (cur?.pid) {
+                els.lbJumpFloor.style.display = 'inline-flex';
+                els.lbJumpFloor.textContent = cur.lou === 0 ? '定位 #0 楼主' : `定位 #${cur.lou} 楼`;
+                els.lbJumpFloor.title = `关闭看图并定位到第 ${cur.page || 1} 页 ${cur.lou === 0 ? '#0 楼主' : `#${cur.lou} 楼`}`;
+            } else {
+                els.lbJumpFloor.style.display = 'none';
+            }
+        }
+
+        if (els.lbPrev) {
+            const atStartBoundary = index <= 0 && lb.phase !== 'forward' && lb.phase !== 'backward';
+            els.lbPrev.classList.toggle('is-disabled', atStartBoundary);
+        }
+        if (els.lbNext) {
+            const atEndBoundary = index >= images.length - 1 && lb.phase !== 'forward';
+            els.lbNext.classList.toggle('is-disabled', atEndBoundary);
+        }
+
+        if (els.lightboxStatus) {
+            let statusText = '';
+            if (lb.pendingDir === 1) {
+                statusText = `正在加载后续图片…（扫描第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
+            } else if (lb.pendingDir === -1) {
+                statusText = lb.phase === 'forward'
+                    ? `将在后半加载完后向前加载…（当前第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`
+                    : `正在向前加载图片…（第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
+            } else if (lb.phase === 'forward') {
+                statusText = `后台流式加载后续图片…（第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
+            } else if (lb.phase === 'backward') {
+                statusText = `已到末尾，正在向前补全图片…（第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
+            } else if (lb.phase === 'error') {
+                statusText = `后台加载部分中断（已加载 ${images.length} 张）`;
+            } else if (lb.phase === 'done' && lb.totalPages > 1) {
+                statusText = `已加载全帖全部 ${images.length} 张图片`;
+            }
+            els.lightboxStatus.textContent = statusText;
+            els.lightboxStatus.classList.toggle('show', Boolean(statusText));
+        }
+
+        const nextUrl = images[index + 1]?.url || '';
+        if (nextUrl && nextUrl !== lightboxLastPreloadUrl) {
+            lightboxLastPreloadUrl = nextUrl;
+            const preload = new Image();
+            preload.src = nextUrl;
+        }
     }
 
     function zoomLightboxAt(nextScaleRaw, anchorX = window.innerWidth / 2, anchorY = window.innerHeight / 2) {
@@ -6829,8 +7373,9 @@
                     </div>
                 </div>
 
-                <!-- 全屏图片缩放灯箱 -->
+                <!-- 全屏图片缩放灯箱（支持后台流式加载与楼层定位） -->
                 <div class="lightbox" id="lightbox">
+                    <div class="lightbox-status" id="lightbox-status"></div>
                     <div class="lightbox-img-wrap" id="lightbox-wrap">
                         <img class="lightbox-img" id="lightbox-img" src="" alt="" draggable="false">
                     </div>
@@ -6838,6 +7383,8 @@
                         <button type="button" class="lb-btn" id="lb-prev">◀ 上一张</button>
                         <span id="lightbox-counter">1 / 1</span>
                         <button type="button" class="lb-btn" id="lb-next">下一张 ▶</button>
+                        <span>|</span>
+                        <button type="button" class="lb-btn lb-floor-btn" id="lb-jump-floor" title="关闭看图并定位到图片所在楼层">定位楼层</button>
                         <span>|</span>
                         <button type="button" class="lb-btn" id="lb-zoom-out" title="缩小">－</button>
                         <button type="button" class="lb-btn" id="lb-zoom-reset" title="点击重置缩放与位置">1:1</button>
@@ -7010,9 +7557,13 @@
             nativeIframe: q('native-iframe'),
 
             lightbox: q('lightbox'),
+            lightboxStatus: q('lightbox-status'),
             lightboxWrap: q('lightbox-wrap'),
             lightboxImg: q('lightbox-img'),
             lightboxCounter: q('lightbox-counter'),
+            lbPrev: q('lb-prev'),
+            lbNext: q('lb-next'),
+            lbJumpFloor: q('lb-jump-floor'),
             lightboxZoomReset: q('lb-zoom-reset'),
             lightboxOrigLink: q('lb-orig-link'),
 
@@ -8083,16 +8634,12 @@
             if (e.target === els.nativeModal) closeNativeModal();
         });
 
-        // 全屏图片灯箱控制（支持滚轮定点缩放、双击切换放大、放大后鼠标拖拽平移）
-        const closeLb = () => {
-            els.lightbox.classList.remove('open');
-            els.lightboxImg.classList.remove('dragging', 'zoomed');
-        };
+        // 全屏图片灯箱控制（支持滚轮定点缩放、双击切换放大、放大后鼠标拖拽平移、流式翻图与定位楼层）
         let lbMoved = false;
-        shadow.getElementById('lb-close').addEventListener('click', closeLb);
+        shadow.getElementById('lb-close').addEventListener('click', closeLightbox);
         els.lightbox.addEventListener('click', e => {
             if (lbMoved) return;
-            if (e.target === els.lightbox || e.target === els.lightboxWrap) closeLb();
+            if (e.target === els.lightbox || e.target === els.lightboxWrap) closeLightbox();
         });
         els.lightboxImg.addEventListener('mousedown', e => {
             if (e.button !== 0 || state.lightbox.scale <= 1) return;
@@ -8125,22 +8672,9 @@
             const targetScale = state.lightbox.scale > 1.05 ? 1 : 2.2;
             zoomLightboxAt(targetScale, e.clientX, e.clientY);
         });
-        shadow.getElementById('lb-prev').addEventListener('click', () => {
-            const len = state.lightbox.images.length;
-            state.lightbox.index = (state.lightbox.index - 1 + len) % len;
-            state.lightbox.scale = 1;
-            state.lightbox.panX = 0;
-            state.lightbox.panY = 0;
-            renderLightbox();
-        });
-        shadow.getElementById('lb-next').addEventListener('click', () => {
-            const len = state.lightbox.images.length;
-            state.lightbox.index = (state.lightbox.index + 1) % len;
-            state.lightbox.scale = 1;
-            state.lightbox.panX = 0;
-            state.lightbox.panY = 0;
-            renderLightbox();
-        });
+        shadow.getElementById('lb-prev').addEventListener('click', () => stepLightbox(-1));
+        shadow.getElementById('lb-next').addEventListener('click', () => stepLightbox(1));
+        els.lbJumpFloor.addEventListener('click', jumpToLightboxFloor);
         shadow.getElementById('lb-zoom-in').addEventListener('click', () => {
             zoomLightboxAt(state.lightbox.scale + 0.4);
         });
@@ -8161,9 +8695,9 @@
 
         window.addEventListener('keydown', e => {
             if (els.lightbox.classList.contains('open')) {
-                if (e.key === 'Escape') closeLb();
-                else if (e.key === 'ArrowLeft') shadow.getElementById('lb-prev').click();
-                else if (e.key === 'ArrowRight') shadow.getElementById('lb-next').click();
+                if (e.key === 'Escape') closeLightbox();
+                else if (e.key === 'ArrowLeft') stepLightbox(-1);
+                else if (e.key === 'ArrowRight') stepLightbox(1);
                 return;
             }
             if (e.key === 'Escape') {
