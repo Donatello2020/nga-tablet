@@ -1,0 +1,60 @@
+        /* ---------------- 悬浮页码与快速跳页胶囊 ---------------- */
+        .floating-pager {
+            position: absolute;
+            left: 50%;
+            bottom: 14px;
+            transform: translateX(-50%);
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 6px;
+            border-radius: 999px;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-strong);
+            box-shadow: var(--shadow-pill);
+            font-size: 12px;
+        }
+        .floating-pager[hidden] { display: none !important; }
+        .pager-pill-btn {
+            appearance: none;
+            border: 0;
+            background: transparent;
+            padding: 4px 9px;
+            border-radius: 999px;
+            cursor: pointer;
+            font-weight: var(--fw-ui, 700);
+            color: var(--txt-secondary);
+            white-space: nowrap;
+        }
+        .pager-pill-btn:hover {
+            background: var(--bg-hover);
+            color: var(--txt-primary);
+        }
+
+        .pager-pop {
+            position: absolute;
+            bottom: calc(100% + 8px);
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-strong);
+            border-radius: 12px;
+            box-shadow: var(--shadow-pop);
+            padding: 10px;
+            display: none;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+        .pager-pop.open { display: flex; }
+        .pager-input {
+            width: 64px;
+            height: 28px;
+            padding: 0 8px;
+            border-radius: 7px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-card);
+            text-align: center;
+            font-size: 12.5px;
+        }

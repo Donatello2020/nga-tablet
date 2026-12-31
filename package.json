@@ -1,0 +1,13 @@
+{
+  "name": "nga-tablet-reader",
+  "version": "1.0.14",
+  "private": true,
+  "type": "module",
+  "description": "NGA 平板阅读器（Tampermonkey 用户脚本）— 模块化源码与零依赖单文件构建",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "backup": "node scripts/build.mjs --backup",
+    "dev": "node scripts/preview-server.mjs"
+  }
+}

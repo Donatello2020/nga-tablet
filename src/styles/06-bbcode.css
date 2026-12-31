@@ -1,0 +1,274 @@
+        /* ---------------- 正文 BBCode 富文本样式 ---------------- */
+        .reader-topic-heading {
+            margin: 0;
+            padding: 2px 4px 2px;
+            font-size: 18px;
+            font-weight: var(--fw-strong, 800);
+            line-height: 1.45;
+            color: var(--txt-primary);
+            word-break: break-word;
+        }
+
+        .floor-body {
+            font-size: var(--post-font, 15.5px);
+            line-height: 1.72;
+            color: var(--txt-primary);
+            word-wrap: break-word;
+            overflow-wrap: anywhere;
+        }
+        .floor-body strong,
+        .floor-body b {
+            font-weight: var(--fw-heavy, 900);
+        }
+        .bb-uid {
+            color: var(--accent);
+            font-weight: var(--fw-strong, 800);
+        }
+        .floor-subject-line {
+            font-weight: var(--fw-ui, 700);
+            font-size: 1.05em;
+            margin-bottom: 8px;
+        }
+
+        .bb-quote {
+            margin: 10px 0;
+            padding: 10px 14px;
+            border-left: 3px solid var(--accent);
+            background: var(--bg-quote);
+            border-radius: 0 10px 10px 0;
+            font-size: 0.93em;
+            color: var(--txt-secondary);
+        }
+        .bb-quote-link {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: var(--fw-ui, 700);
+            cursor: pointer;
+        }
+        .bb-quote-link:hover { text-decoration: underline; }
+
+        .bb-collapse {
+            margin: 10px 0;
+            border: 1px solid var(--border-strong);
+            border-radius: 10px;
+            background: var(--bg-subtle);
+            overflow: hidden;
+        }
+        .bb-collapse > summary {
+            padding: 8px 13px;
+            font-size: 0.92em;
+            font-weight: var(--fw-ui, 700);
+            cursor: pointer;
+            user-select: none;
+            color: var(--accent);
+        }
+        .bb-collapse-body {
+            padding: 10px 14px;
+            border-top: 1px solid var(--border);
+            background: var(--bg-card);
+        }
+
+        .bb-img {
+            display: inline-block;
+            max-width: 100%;
+            max-height: 460px;
+            width: auto;
+            height: auto;
+            border-radius: 8px;
+            margin: 6px 0;
+            cursor: zoom-in;
+            border: 1px solid var(--border);
+            background: var(--bg-subtle);
+            vertical-align: middle;
+        }
+
+        .bb-video-wrap {
+            position: relative;
+            display: inline-block;
+            max-width: 100%;
+            margin: 6px 0;
+            vertical-align: middle;
+            line-height: 0;
+        }
+        .bb-video {
+            display: block;
+            max-width: 100%;
+            max-height: 460px;
+            width: auto;
+            height: auto;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: #0f1115;
+        }
+        .bb-video-wrap.is-gif-video .bb-video {
+            cursor: zoom-in;
+        }
+        .bb-media-badge {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            z-index: 2;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(15, 18, 24, 0.74);
+            color: #fff;
+            font-size: 11px;
+            line-height: 1.3;
+            font-weight: var(--fw-ui, 700);
+            letter-spacing: 0.02em;
+            pointer-events: none;
+            backdrop-filter: blur(4px);
+        }
+        .bb-video-open-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            z-index: 2;
+            appearance: none;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(15, 18, 24, 0.76);
+            color: #fff;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            line-height: 1.35;
+            font-weight: var(--fw-ui, 700);
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            transition: background 0.14s ease;
+        }
+        .bb-video-open-btn:hover {
+            background: rgba(15, 18, 24, 0.94);
+        }
+
+        .bb-smile {
+            height: 28px;
+            width: auto;
+            vertical-align: -6px;
+            margin: 0 2px;
+            filter: var(--smile-filter);
+        }
+
+        .bb-code {
+            margin: 10px 0;
+            padding: 12px 14px;
+            border-radius: 9px;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.88em;
+            overflow-x: auto;
+            white-space: pre-wrap;
+        }
+
+        .bb-table-wrap {
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+        .bb-table {
+            border-collapse: collapse;
+            width: 100%;
+            font-size: 0.93em;
+        }
+        .bb-table td {
+            border: 1px solid var(--border-strong);
+            padding: 7px 10px;
+            vertical-align: top;
+        }
+
+        .bb-list {
+            margin: 6px 0 6px 20px;
+            padding: 0;
+        }
+        .bb-dice {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 9px;
+            border-radius: 6px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            font-weight: var(--fw-ui, 700);
+            font-size: 0.9em;
+        }
+        .bb-link {
+            color: var(--accent);
+            text-decoration: none;
+        }
+        .bb-link:hover { text-decoration: underline; }
+        .bb-del { text-decoration: line-through; opacity: 0.72; }
+
+        /* 贴条 / 热评区 */
+        .floor-comments {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px dashed var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .comment-item {
+            padding: 7px 10px;
+            border-radius: 8px;
+            background: var(--bg-subtle);
+            font-size: 13px;
+        }
+        .comment-author {
+            font-weight: var(--fw-ui, 700);
+            color: var(--accent);
+            margin-right: 6px;
+        }
+
+        /* 楼层底部：点赞 / 点踩 / 修改记录 */
+        .floor-foot {
+            margin-top: 14px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .vote-group {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 999px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-subtle);
+            overflow: hidden;
+        }
+        .vote-btn {
+            appearance: none;
+            border: 0;
+            background: transparent;
+            padding: 4px 11px;
+            font-size: 12.5px;
+            font-weight: var(--fw-ui, 700);
+            color: var(--txt-secondary);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            transition: background 0.14s, color 0.14s;
+        }
+        .vote-btn:hover {
+            background: var(--bg-hover);
+            color: var(--txt-primary);
+        }
+        .vote-btn.voted-up {
+            background: var(--accent-soft);
+            color: var(--accent);
+        }
+        .vote-btn.voted-down {
+            background: rgba(220, 38, 38, 0.12);
+            color: var(--danger);
+        }
+        .vote-sep {
+            width: 1px;
+            height: 16px;
+            background: var(--border-strong);
+        }
+        .alter-note {
+            font-size: 11.5px;
+            color: var(--txt-muted);
+        }

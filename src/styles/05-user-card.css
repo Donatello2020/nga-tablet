@@ -1,0 +1,230 @@
+        /* ---------------- 指向用户名：用户信息悬浮卡片 (复刻原版四宫格 + 备注与屏蔽) ---------------- */
+        .user-hover-card {
+            position: fixed;
+            z-index: 280;
+            width: 336px;
+            max-width: calc(100vw - 20px);
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-strong);
+            border-radius: 12px;
+            box-shadow: var(--shadow-pop);
+            padding: 12px 13px;
+            display: none;
+            flex-direction: column;
+            gap: 9px;
+            color: var(--txt-primary);
+        }
+        .user-hover-card.open {
+            display: flex;
+        }
+        .ucard-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .ucard-header-left {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+            flex-wrap: wrap;
+        }
+        .ucard-char-badge {
+            width: 24px;
+            height: 24px;
+            border-radius: 5px;
+            background: #172a3a;
+            color: #fff;
+            font-size: 13px;
+            font-weight: var(--fw-strong, 800);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+        .ucard-char-badge img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .ucard-uname {
+            font-size: 14.5px;
+            font-weight: var(--fw-strong, 800);
+            color: var(--txt-primary);
+            word-break: break-all;
+        }
+        .ucard-uid-pill {
+            appearance: none;
+            border: 0;
+            padding: 1px 7px;
+            border-radius: 5px;
+            background: #7c776f;
+            color: #fff;
+            font-size: 12px;
+            font-weight: var(--fw-ui, 700);
+            cursor: pointer;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        }
+        .ucard-uid-pill:hover {
+            opacity: 0.88;
+        }
+        .ucard-lou-pill {
+            padding: 1px 7px;
+            border-radius: 5px;
+            background: #591d0f;
+            color: #fff;
+            font-size: 12px;
+            font-weight: var(--fw-ui, 700);
+            flex-shrink: 0;
+        }
+        .ucard-stat-box {
+            padding: 8px 10px;
+            border-radius: 8px;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border);
+        }
+        .ucard-rep-track {
+            height: 8px;
+            border: 1px solid var(--border-strong);
+            padding: 1px;
+            background: var(--bg-card);
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+        }
+        .ucard-rep-fill {
+            height: 100%;
+            background: #6495b5;
+            transition: width 0.2s ease;
+        }
+        .ucard-rep-fill.is-neg {
+            background: var(--danger);
+        }
+        .ucard-stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 5px 10px;
+            font-size: 13px;
+            line-height: 1.38;
+        }
+        .ucard-stat-item {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .ucard-stat-label {
+            color: var(--txt-secondary);
+            font-weight: var(--fw-ui, 700);
+        }
+        .ucard-stat-val {
+            color: var(--txt-muted);
+            font-weight: var(--fw-base, 600);
+        }
+        .ucard-extra-line {
+            margin-top: 5px;
+            padding-top: 5px;
+            border-top: 1px dashed var(--border);
+            font-size: 11.5px;
+            color: var(--txt-muted);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .ucard-remark-form {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .ucard-remark-input {
+            flex: 1 1 auto;
+            min-width: 0;
+            height: 29px;
+            padding: 0 9px;
+            border-radius: 7px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-card);
+            color: var(--txt-primary);
+            font-size: 12px;
+            outline: none;
+        }
+        .ucard-remark-input:focus {
+            border-color: var(--accent);
+        }
+        .ucard-actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding-top: 2px;
+        }
+        .pill-btn.danger-outline {
+            color: var(--danger);
+            border-color: rgba(220, 38, 38, 0.35);
+            background: rgba(220, 38, 38, 0.06);
+        }
+        .pill-btn.danger-outline.is-blocked {
+            background: var(--danger);
+            color: #fff;
+            border-color: var(--danger);
+        }
+        .u-manage-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .u-manage-row {
+            padding: 9px 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .u-manage-meta {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            flex-wrap: wrap;
+        }
+        .floor-sub {
+            font-size: 11.5px;
+            color: var(--txt-muted);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .floor-right-meta {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .floor-num {
+            font-size: 12px;
+            font-weight: var(--fw-ui, 700);
+            color: var(--txt-muted);
+            padding: 2px 7px;
+            border-radius: 6px;
+            background: var(--bg-subtle);
+        }
+        .mini-btn {
+            appearance: none;
+            border: 0;
+            background: transparent;
+            color: var(--txt-muted);
+            font-size: 12px;
+            padding: 3px 7px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .mini-btn:hover {
+            background: var(--bg-hover);
+            color: var(--txt-primary);
+        }

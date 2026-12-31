@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         NGA 平板阅读器：现代三栏分屏界面
 // @namespace    nga-tablet-reader
-// @version      1.0.13
+// @version      1.0.14
 // @description  将 NGA 论坛重构为现代平板风格三栏阅读器：左侧自定义板块与用户菜单，中间主题列表，右侧富文本正文阅读与点赞，发帖/回复无缝唤起原生窗口。支持浅色、深色与 NGA 标志暖黄三套极简主题。
 // @author       Donatello2020
 // @license      CC-BY-NC-SA-4.0
@@ -16,6 +16,12 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
+// @grant        GM_xmlhttpRequest
+// @connect      img.nga.cn
+// @connect      img4.nga.cn
+// @connect      nga.cn
+// @connect      178.com
+// @connect      *
 // @run-at       document-start
 // @noframes
 // ==/UserScript==
@@ -25,7 +31,7 @@
 
     if (window.self !== window.top) return;
 
-    const APP_VERSION = '1.0.13';
+    const APP_VERSION = '1.0.14';
     const STORAGE_PREFIX = 'nga-tablet:v1:';
     const NATIVE_PARAM = 'nga_native';
     const ATTACH_BASE = 'https://img.nga.cn/attachments';
@@ -792,6 +798,7 @@
         .app-shell.sidebar-collapsed .left-section-bar,
         .app-shell.sidebar-collapsed .board-meta,
         .app-shell.sidebar-collapsed .board-del,
+        .app-shell.sidebar-collapsed .temp-board-actions,
         .app-shell.sidebar-collapsed .user-info,
         .app-shell.sidebar-collapsed .user-chevron {
             display: none !important;
@@ -962,6 +969,12 @@
             color: var(--danger);
         }
 
+        .temp-board-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
         .temp-pin-btn {
             appearance: none;
             border: 1px solid var(--accent);
@@ -976,6 +989,26 @@
         .temp-pin-btn:hover {
             background: var(--accent);
             color: var(--accent-fg);
+        }
+        .temp-dismiss-btn {
+            appearance: none;
+            border: 0;
+            background: transparent;
+            color: var(--txt-muted);
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 15px;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        .temp-dismiss-btn:hover {
+            background: rgba(220, 38, 38, 0.12);
+            color: var(--danger);
         }
 
         .collapsed-add-btn {
@@ -2313,6 +2346,65 @@
             vertical-align: middle;
         }
 
+        .bb-video-wrap {
+            position: relative;
+            display: inline-block;
+            max-width: 100%;
+            margin: 6px 0;
+            vertical-align: middle;
+            line-height: 0;
+        }
+        .bb-video {
+            display: block;
+            max-width: 100%;
+            max-height: 460px;
+            width: auto;
+            height: auto;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: #0f1115;
+        }
+        .bb-video-wrap.is-gif-video .bb-video {
+            cursor: zoom-in;
+        }
+        .bb-media-badge {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            z-index: 2;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(15, 18, 24, 0.74);
+            color: #fff;
+            font-size: 11px;
+            line-height: 1.3;
+            font-weight: var(--fw-ui, 700);
+            letter-spacing: 0.02em;
+            pointer-events: none;
+            backdrop-filter: blur(4px);
+        }
+        .bb-video-open-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            z-index: 2;
+            appearance: none;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(15, 18, 24, 0.76);
+            color: #fff;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            line-height: 1.35;
+            font-weight: var(--fw-ui, 700);
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            transition: background 0.14s ease;
+        }
+        .bb-video-open-btn:hover {
+            background: rgba(15, 18, 24, 0.94);
+        }
+
         .bb-smile {
             height: 28px;
             width: auto;
@@ -2532,9 +2624,28 @@
             flex-direction: column;
             overflow: hidden;
         }
+        .modal-card.compact {
+            width: min(460px, 94vw);
+        }
         .modal-card.large {
             width: min(940px, 95vw);
             height: min(760px, 88vh);
+        }
+        .settings-modal-body {
+            gap: 16px;
+        }
+        .settings-section {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .settings-section .seg-control {
+            margin: 0;
+        }
+        .settings-label {
+            font-size: 12.5px;
+            font-weight: var(--fw-ui, 700);
+            color: var(--txt-secondary);
         }
         .modal-card.login-mode {
             width: min(400px, 94vw);
@@ -2619,7 +2730,8 @@
             overflow: hidden;
             position: relative;
         }
-        .lightbox-img {
+        .lightbox-img,
+        .lightbox-video {
             max-width: 92vw;
             max-height: 85vh;
             width: auto;
@@ -2631,14 +2743,53 @@
             transition: transform 0.12s ease-out;
             will-change: transform;
             -webkit-user-drag: none;
+        }
+        .lightbox-img {
             cursor: zoom-in;
         }
-        .lightbox-img.zoomed {
+        .lightbox-video {
+            background: #000;
+            outline: none;
+        }
+        .lightbox-img[hidden],
+        .lightbox-video[hidden] {
+            display: none !important;
+        }
+        .lightbox-img.zoomed,
+        .lightbox-video.zoomed {
             cursor: grab;
         }
-        .lightbox-img.dragging {
+        .lightbox-img.dragging,
+        .lightbox-video.dragging {
             cursor: grabbing;
             transition: none !important;
+        }
+        .lightbox-close-top {
+            position: absolute;
+            top: 18px;
+            right: 20px;
+            z-index: 6;
+            appearance: none;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(24, 28, 36, 0.78);
+            color: #f9fafb;
+            font-size: 18px;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
+            transition: background 0.15s ease, transform 0.15s ease;
+        }
+        .lightbox-close-top:hover {
+            background: rgba(220, 38, 38, 0.82);
+            border-color: rgba(255, 255, 255, 0.3);
+            transform: scale(1.06);
         }
         .lightbox-status {
             position: absolute;
@@ -2646,7 +2797,7 @@
             left: 50%;
             transform: translateX(-50%);
             z-index: 5;
-            display: none;
+            display: inline-flex;
             align-items: center;
             gap: 6px;
             padding: 5px 14px;
@@ -2660,8 +2811,14 @@
             font-weight: var(--fw-ui, 600);
             white-space: nowrap;
             pointer-events: none;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.45s ease, visibility 0.45s ease;
         }
-        .lightbox-status.show { display: inline-flex; }
+        .lightbox-status.show {
+            opacity: 1;
+            visibility: visible;
+        }
         .lightbox-bar {
             position: absolute;
             bottom: 20px;
@@ -2671,7 +2828,7 @@
             justify-content: center;
             flex-wrap: wrap;
             max-width: calc(100vw - 24px);
-            gap: 8px;
+            gap: 6px;
             padding: 6px 14px;
             border-radius: 999px;
             background: rgba(24, 28, 36, 0.86);
@@ -2680,6 +2837,27 @@
             box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
             color: #f3f4f6;
             font-size: 13px;
+        }
+        .lb-nav-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .lb-counter {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 82px;
+            text-align: center;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .lb-sep {
+            opacity: 0.32;
+            user-select: none;
+            pointer-events: none;
         }
         .lb-btn {
             appearance: none;
@@ -2691,6 +2869,12 @@
             cursor: pointer;
             font-weight: var(--fw-ui, 700);
             white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            font-size: 12.5px;
+            flex-shrink: 0;
         }
         .lb-btn:hover { background: rgba(255, 255, 255, 0.16); }
         .lb-btn.is-disabled {
@@ -2698,9 +2882,18 @@
         }
         .lb-floor-btn {
             background: rgba(255, 255, 255, 0.12);
+            min-width: 96px;
+            font-variant-numeric: tabular-nums;
         }
         .lb-floor-btn:hover {
             background: rgba(255, 255, 255, 0.24);
+        }
+        .lb-zoom-val {
+            min-width: 52px;
+            font-variant-numeric: tabular-nums;
+        }
+        .lb-orig-btn {
+            min-width: 52px;
         }
 
         /* 顶部轻量提示 Toast（避开顶栏操作按钮） */
@@ -4496,6 +4689,55 @@
     // =========================================================================
     // 7. NGA 富文本 BBCode 解析器（安全转义 + 表情 / 折叠 / 引用 / 灯箱图片 / 表格）
     // =========================================================================
+    const NGA_THUMB_SUFFIX_RE = /\.(?:medium|thumb|thumb_s|thumb_ss)\.jpg$/i;
+    const VIDEO_EXT_RE = /\.(?:mp4|webm|m4v|mov|ogv)$/i;
+    const GIF_VIDEO_EXT_RE = /\.gif\.(?:mp4|webm)$/i;
+    const IMG_EXT_RE = /\.(?:jpg|jpeg|png|gif|webp|bmp|avif)$/i;
+    const INTERNAL_MEDIA_HOST_RE = /^https?:\/\/([^/]*\.)?(nga\.cn|ngabbs\.com|178\.com|ngacn\.cc|127\.0\.0\.1|localhost)(:\d+)?\//i;
+
+    function getUrlPathPart(url) {
+        return String(url || '').split(/[?#]/)[0];
+    }
+
+    function stripNgaThumbSuffix(url) {
+        const str = String(url || '');
+        const match = str.match(/^([^?#]+)([?#].*)?$/);
+        if (!match) return str;
+        return match[1].replace(NGA_THUMB_SUFFIX_RE, '') + (match[2] || '');
+    }
+
+    function isVideoMediaUrl(url) {
+        return VIDEO_EXT_RE.test(getUrlPathPart(url));
+    }
+
+    function isGifVideoUrl(url) {
+        return GIF_VIDEO_EXT_RE.test(getUrlPathPart(url));
+    }
+
+    function isInternalMediaUrl(url) {
+        return INTERNAL_MEDIA_HOST_RE.test(String(url || ''));
+    }
+
+    function resolveVideoPoster(fullUrl, baseFile) {
+        if (fullUrl && fullUrl !== baseFile && IMG_EXT_RE.test(getUrlPathPart(fullUrl))) {
+            return fullUrl;
+        }
+        if (/^https?:\/\/[^/]*nga\.cn\/attachments\//i.test(baseFile)) {
+            return `${getUrlPathPart(baseFile)}.thumb.jpg`;
+        }
+        return '';
+    }
+
+    function buildVideoMediaHtml(videoUrl, posterUrl = '', altText = '') {
+        const isGif = isGifVideoUrl(videoUrl);
+        const posterAttr = posterUrl ? ` poster="${escapeHtml(posterUrl)}" data-poster="${escapeHtml(posterUrl)}"` : '';
+        const titleAttr = altText ? ` title="${escapeHtml(altText)}"` : '';
+        if (isGif) {
+            return `<span class="bb-video-wrap is-gif-video"><video class="bb-video" src="${escapeHtml(videoUrl)}" data-full-src="${escapeHtml(videoUrl)}" data-is-gif-video="1"${posterAttr}${titleAttr} autoplay loop muted playsinline preload="metadata"></video><span class="bb-media-badge">GIF</span></span>`;
+        }
+        return `<span class="bb-video-wrap"><video class="bb-video" src="${escapeHtml(videoUrl)}" data-full-src="${escapeHtml(videoUrl)}" data-is-gif-video="0"${posterAttr}${titleAttr} controls playsinline preload="metadata"></video><span class="bb-media-badge">视频</span><button type="button" class="bb-video-open-btn" data-open-video-lightbox="1" title="在看图模式中全屏观看">⤢ 看图</button></span>`;
+    }
+
     function resolveAttachUrl(rawPath) {
         if (!rawPath) return '';
         const p = String(rawPath).trim();
@@ -4555,16 +4797,20 @@
             return full;
         });
 
-        // 4. 解析图片 [img]...[/img]
+        // 4. 解析图片与动图视频 [img]...[/img]（兼容 NGA 的 .gif.mp4 / .mp4 及其 .thumb.jpg / .medium.jpg 缩略图）
         txt = txt.replace(/\[img(?:\s*=[^\]]*)?\]\s*([^\[\]]+?)\s*\[\/img\]/gi, (_, srcRaw) => {
             const decodedSrc = decodeEntities(srcRaw).trim();
             const fullUrl = resolveAttachUrl(decodedSrc);
             if (!fullUrl) return '';
             // 记录已内联展示的附件名，避免底部重复附表
-            const baseFile = fullUrl.replace(/\.medium\.jpg$|\.thumb\.jpg$|\.thumb_s\.jpg$|\.thumb_ss\.jpg$/i, '');
+            const baseFile = stripNgaThumbSuffix(fullUrl);
             referencedUrls.add(baseFile);
+            if (isVideoMediaUrl(baseFile)) {
+                const poster = resolveVideoPoster(fullUrl, baseFile);
+                return buildVideoMediaHtml(baseFile, poster, '帖子动图/视频');
+            }
             const originalUrl = baseFile;
-            const isInternal = /^https?:\/\/([^/]*\.)?(nga\.cn|ngabbs\.com|178\.com|ngacn\.cc|127\.0\.0\.1|localhost)(:\d+)?\//i.test(fullUrl);
+            const isInternal = isInternalMediaUrl(fullUrl);
             const refPolicy = isInternal ? '' : ' referrerpolicy="no-referrer"';
             return `<img class="bb-img" src="${escapeHtml(fullUrl)}" data-full-src="${escapeHtml(originalUrl)}"${refPolicy} loading="lazy" alt="帖子图片">`;
         });
@@ -4702,6 +4948,12 @@
         txt = txt.replace(/\[dice\]([\s\S]*?)\[\/dice\]/gi, '<span class="bb-dice">🎲 $1</span>');
         txt = txt.replace(/\[(flash|video|audio)(?:=[^\]]*)?\]([^\n\[\]]+?)\[\/(flash|video|audio)\]/gi, (_, kind, rawUrl) => {
             const u = resolveAttachUrl(decodeEntities(rawUrl));
+            const baseFile = stripNgaThumbSuffix(u);
+            if (/^(?:flash|video)$/i.test(kind) && isVideoMediaUrl(baseFile)) {
+                referencedUrls.add(baseFile);
+                const poster = resolveVideoPoster(u, baseFile);
+                return buildVideoMediaHtml(baseFile, poster, `帖子媒体 (${kind})`);
+            }
             return `<a class="bb-link" href="${escapeHtml(u)}" target="_blank" rel="noopener noreferrer">▶ 打开媒体链接 (${kind})</a>`;
         });
 
@@ -4710,21 +4962,26 @@
         txt = txt.replace(/(?:<br>\s*){3,}/g, '<br><br>');
         txt = txt.replace(/\x00CODE_(\d+)\x00/g, (_, idx) => codePlaceholders[Number(idx)] || '');
 
-        // 13. 附加未在正文中通过 [img] 引用的图片附件
+        // 13. 附加未在正文中通过 [img] / [video] 引用的图片与动图视频附件
         if (attachs && typeof attachs === 'object') {
-            const extraImgs = [];
+            const extraMedia = [];
             for (const att of Object.values(attachs)) {
                 if (!att || !att.attachurl) continue;
                 const full = resolveAttachUrl(att.attachurl);
-                const cleanBase = full.replace(/\.medium\.jpg$|\.thumb\.jpg$/i, '');
+                const cleanBase = stripNgaThumbSuffix(full);
                 if (referencedUrls.has(cleanBase)) continue;
-                if (att.type === 'img' || /\.(jpg|jpeg|png|gif|webp)$/i.test(cleanBase)) {
+                referencedUrls.add(cleanBase);
+                if (isVideoMediaUrl(cleanBase)) {
+                    const poster = att.thumb ? `${getUrlPathPart(cleanBase)}.thumb.jpg` : resolveVideoPoster(full, cleanBase);
+                    extraMedia.push(buildVideoMediaHtml(cleanBase, poster, att.name || '附件动图/视频'));
+                } else if (att.type === 'img' || IMG_EXT_RE.test(getUrlPathPart(cleanBase))) {
                     const disp = att.thumb ? `${full}.medium.jpg` : full;
-                    extraImgs.push(`<img class="bb-img" src="${escapeHtml(disp)}" data-full-src="${escapeHtml(cleanBase)}" loading="lazy" alt="${escapeHtml(att.name || '附件图片')}">`);
+                    const refPolicy = isInternalMediaUrl(disp) ? '' : ' referrerpolicy="no-referrer"';
+                    extraMedia.push(`<img class="bb-img" src="${escapeHtml(disp)}" data-full-src="${escapeHtml(cleanBase)}"${refPolicy} loading="lazy" alt="${escapeHtml(att.name || '附件图片')}">`);
                 }
             }
-            if (extraImgs.length) {
-                txt += `<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px">${extraImgs.join('')}</div>`;
+            if (extraMedia.length) {
+                txt += `<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px">${extraMedia.join('')}</div>`;
             }
         }
 
@@ -5083,6 +5340,13 @@
             els.collapseBtn.title = state.sidebarCollapsed ? '展开板块侧栏' : '收起板块侧栏';
             els.collapseBtn.textContent = state.sidebarCollapsed ? '»' : '«';
         }
+        const settingsBtn = shadow.querySelector('[data-menu-action="settings"]');
+        if (settingsBtn) {
+            const themeNames = { light: '浅色', dark: '深色', warm: 'NGA黄' };
+            const fontNames = { sm: '紧凑', md: '标准', lg: '大字' };
+            const summary = `${themeNames[state.theme] || '浅色'} · ${fontNames[state.fontSize] || '标准'}`;
+            settingsBtn.innerHTML = `<span>⚙️ 外观与阅读设置</span><span style="color:var(--txt-muted);font-size:11px">${summary}</span>`;
+        }
     }
 
     function ensureTempBoardIfExternal(fid, stid, name) {
@@ -5096,9 +5360,8 @@
                 target.name = name;
                 saveBoards();
             }
-            if (state.tempBoard && boardKeyOf(state.tempBoard.fid, state.tempBoard.stid) === key) {
-                state.tempBoard = null;
-            }
+            // 切换回任意已收藏板块时自动收起临时浏览板块推荐
+            state.tempBoard = null;
         } else {
             state.tempBoard = {
                 fid: Number(fid) || 0,
@@ -5129,7 +5392,10 @@
                         <span class="board-name">${escapeHtml(state.tempBoard.name)}</span>
                         <span class="board-sub">临时浏览 · 未收藏</span>
                     </div>
-                    <button type="button" class="temp-pin-btn" data-pin-temp="1">+ 收藏</button>
+                    <div class="temp-board-actions">
+                        <button type="button" class="temp-pin-btn" data-pin-temp="1">+ 收藏</button>
+                        <button type="button" class="temp-dismiss-btn" data-dismiss-temp="1" title="关闭临时板块提示">×</button>
+                    </div>
                 </div>
             `);
         }
@@ -5718,6 +5984,16 @@
                 }
                 if (isRoot && res.subForums.length) {
                     state.subForums = res.subForums;
+                    // 记录当前已收藏主版面的子版块映射，避免在子版块帖子内刷新时误生成临时板块推荐
+                    const isSavedRoot = state.boards.some(b => boardKeyOf(b.fid, b.stid) === boardKeyOf(state.rootFid, state.rootStid));
+                    if (isSavedRoot) {
+                        Store.set('lastBoardSubForums', {
+                            rootFid: state.rootFid,
+                            rootStid: state.rootStid,
+                            rootName: state.boardName,
+                            subFids: [...new Set(res.subForums.map(sf => Number(sf.fid)).filter(Boolean))],
+                        });
+                    }
                 }
                 if (page === 1) {
                     state.pinnedThreads = res.pinned;
@@ -6110,16 +6386,43 @@
                 });
             }
 
-            // 如果用户直接从外部打开某个帖子的 URL，后台自动加载它所属板块的主题列表
+            // 如果用户直接从外部打开某个帖子的 URL，或刷新页面，后台自动加载它所属板块的主题列表
             if (autoLoadBoard && res.fid) {
-                state.rootFid = res.fid;
-                state.rootStid = 0;
-                state.activeFid = res.fid;
-                state.activeStid = 0;
-                state.boardName = res.boardName || `版面 ${res.fid}`;
-                ensureTempBoardIfExternal(res.fid, 0, state.boardName);
-                renderBoardList();
-                loadBoardPage(1, false, false);
+                const isSavedBoard = state.boards.some(b => boardKeyOf(b.fid, b.stid) === boardKeyOf(res.fid, 0));
+                const cachedSubs = Store.get('lastBoardSubForums', null);
+                const parentSaved = !isSavedBoard && cachedSubs
+                    && Array.isArray(cachedSubs.subFids)
+                    && cachedSubs.subFids.includes(Number(res.fid))
+                    && state.boards.find(b => boardKeyOf(b.fid, b.stid) === boardKeyOf(cachedSubs.rootFid, cachedSubs.rootStid));
+
+                if (parentSaved) {
+                    state.rootFid = parentSaved.fid;
+                    state.rootStid = parentSaved.stid || 0;
+                    state.activeFid = res.fid;
+                    state.activeStid = 0;
+                    state.boardName = parentSaved.name || cachedSubs.rootName || `版面 ${parentSaved.fid}`;
+                    state.tempBoard = null;
+                    renderBoardList();
+                    // 后台恢复主版面的子版块胶囊，避免子版块帖子刷新后丢失主版面上下文
+                    NgaApi.fetchBoard({ fid: state.rootFid, stid: state.rootStid, page: 1 })
+                        .then(rootRes => {
+                            if (state.listMode === 'board' && state.rootFid === parentSaved.fid && rootRes.subForums?.length) {
+                                state.subForums = rootRes.subForums;
+                                renderMidHeaderAndControls();
+                            }
+                        })
+                        .catch(() => {});
+                    loadBoardPage(1, false, false);
+                } else {
+                    state.rootFid = res.fid;
+                    state.rootStid = 0;
+                    state.activeFid = res.fid;
+                    state.activeStid = 0;
+                    state.boardName = res.boardName || `版面 ${res.fid}`;
+                    ensureTempBoardIfExternal(res.fid, 0, state.boardName);
+                    renderBoardList();
+                    loadBoardPage(1, false, false);
+                }
             }
         } catch (err) {
             if (reqId !== state.readerReqId) return;
@@ -6388,7 +6691,275 @@
     const lightboxPageCache = new Map();
     let lightboxSessionSeq = 0;
     let lightboxStreamTimer = null;
+    let lightboxStatusFadeTimer = null;
     let lightboxLastPreloadUrl = '';
+    let lightboxMediaActionBusy = false;
+
+    function clearLightboxStatusFadeTimer() {
+        if (lightboxStatusFadeTimer) {
+            clearTimeout(lightboxStatusFadeTimer);
+            lightboxStatusFadeTimer = null;
+        }
+    }
+
+    function fetchMediaBlob(url, noReferrer = false) {
+        return new Promise((resolve, reject) => {
+            if (typeof GM_xmlhttpRequest === 'function') {
+                GM_xmlhttpRequest({
+                    method: 'GET',
+                    url,
+                    responseType: 'blob',
+                    anonymous: Boolean(noReferrer),
+                    headers: noReferrer ? { Referer: '' } : undefined,
+                    onload: res => {
+                        if (res.status >= 200 && res.status < 400 && res.response) {
+                            resolve(res.response);
+                        } else {
+                            reject(new Error(`HTTP ${res.status || 0}`));
+                        }
+                    },
+                    onerror: () => reject(new Error('网络请求失败')),
+                    ontimeout: () => reject(new Error('请求超时')),
+                });
+                return;
+            }
+            fetch(url, { referrerPolicy: noReferrer ? 'no-referrer' : 'strict-origin-when-cross-origin' })
+                .then(r => {
+                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                    return r.blob();
+                })
+                .then(resolve, reject);
+        });
+    }
+
+    function blobToPngBlob(blob) {
+        if (blob && blob.type === 'image/png') return Promise.resolve(blob);
+        return new Promise((resolve, reject) => {
+            const objUrl = URL.createObjectURL(blob);
+            const img = new Image();
+            img.onload = () => {
+                try {
+                    const w = img.naturalWidth || img.width;
+                    const h = img.naturalHeight || img.height;
+                    if (!w || !h) {
+                        URL.revokeObjectURL(objUrl);
+                        reject(new Error('图片尺寸无效'));
+                        return;
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0);
+                    canvas.toBlob(pngBlob => {
+                        URL.revokeObjectURL(objUrl);
+                        if (pngBlob) resolve(pngBlob);
+                        else reject(new Error('转换 PNG 失败'));
+                    }, 'image/png');
+                } catch (err) {
+                    URL.revokeObjectURL(objUrl);
+                    reject(err);
+                }
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(objUrl);
+                reject(new Error('图片解码失败'));
+            };
+            img.src = objUrl;
+        });
+    }
+
+    function guessMediaFilename(cur, blob) {
+        const pathPart = getUrlPathPart(cur?.url || '');
+        const rawName = (() => {
+            try { return decodeURIComponent(pathPart.split('/').pop() || ''); }
+            catch { return pathPart.split('/').pop() || ''; }
+        })().replace(/[\\/:*?"<>|]/g, '_').trim();
+        if (rawName && /\.[a-z0-9]{2,5}$/i.test(rawName)) return rawName;
+        const mime = (blob?.type || '').toLowerCase();
+        const extMap = {
+            'image/jpeg': 'jpg',
+            'image/png': 'png',
+            'image/gif': 'gif',
+            'image/webp': 'webp',
+            'image/avif': 'avif',
+            'image/svg+xml': 'svg',
+            'video/mp4': 'mp4',
+            'video/webm': 'webm',
+        };
+        const ext = extMap[mime] || (cur?.mediaType === 'video' ? 'mp4' : 'jpg');
+        return `nga_${cur?.tid || 'media'}_f${cur?.lou ?? 0}.${ext}`;
+    }
+
+    async function copyTextToClipboard(text) {
+        if (navigator.clipboard?.writeText) {
+            try {
+                await navigator.clipboard.writeText(text);
+                return;
+            } catch { /* fallback below */ }
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+    }
+
+    async function downloadCurrentLightboxMedia() {
+        const cur = state.lightbox?.images?.[state.lightbox.index];
+        if (!cur?.url) return;
+        if (lightboxMediaActionBusy) {
+            showToast('正在处理中，请稍候…', 1400);
+            return;
+        }
+        lightboxMediaActionBusy = true;
+        try {
+            showToast('正在下载…', 1200);
+            const blob = await fetchMediaBlob(cur.url, Boolean(cur.noReferrer));
+            const filename = guessMediaFilename(cur, blob);
+            const blobUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+            showToast(`已开始下载：${filename}`, 1800);
+        } catch (err) {
+            showToast(`下载失败（${err instanceof Error ? err.message : '未知错误'}），已尝试新窗口打开`, 2400);
+            window.open(cur.url, '_blank', 'noopener,noreferrer');
+        } finally {
+            lightboxMediaActionBusy = false;
+        }
+    }
+
+    async function copyCurrentLightboxLink() {
+        const cur = state.lightbox?.images?.[state.lightbox.index];
+        if (!cur?.url) return;
+        const isVideo = cur.mediaType === 'video' || isVideoMediaUrl(cur.url);
+        try {
+            await copyTextToClipboard(cur.url);
+            showToast(isVideo ? '已复制视频链接' : '已复制图像链接', 1600);
+        } catch {
+            showToast('复制链接失败，请检查浏览器剪贴板权限', 2200);
+        }
+    }
+
+    function isAnimatedGifImageUrl(url) {
+        return /\.gif$/i.test(getUrlPathPart(url));
+    }
+
+    function captureVideoFrameAsPng(videoUrl, currentTime = 0, posterUrl = '', noReferrer = false) {
+        const tryFromVideo = async () => {
+            const blob = await fetchMediaBlob(videoUrl, noReferrer);
+            const objUrl = URL.createObjectURL(blob);
+            try {
+                return await new Promise((resolve, reject) => {
+                    const v = document.createElement('video');
+                    v.muted = true;
+                    v.playsInline = true;
+                    v.preload = 'auto';
+                    let settled = false;
+                    const finish = (err, pngBlob) => {
+                        if (settled) return;
+                        settled = true;
+                        v.removeAttribute('src');
+                        try { v.load(); } catch { /* ignore */ }
+                        if (err) reject(err);
+                        else resolve(pngBlob);
+                    };
+                    const grab = () => {
+                        try {
+                            const w = v.videoWidth;
+                            const h = v.videoHeight;
+                            if (!w || !h) {
+                                finish(new Error('视频尺寸无效'));
+                                return;
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(v, 0, 0, w, h);
+                            canvas.toBlob(pngBlob => {
+                                if (pngBlob) finish(null, pngBlob);
+                                else finish(new Error('生成静帧失败'));
+                            }, 'image/png');
+                        } catch (err) {
+                            finish(err);
+                        }
+                    };
+                    v.addEventListener('loadeddata', () => {
+                        const dur = Number.isFinite(v.duration) ? v.duration : 0;
+                        const target = currentTime > 0.05
+                            ? Math.min(currentTime, Math.max(0, dur - 0.05))
+                            : 0;
+                        if (target > 0.05) {
+                            v.addEventListener('seeked', grab, { once: true });
+                            try { v.currentTime = target; } catch { grab(); }
+                        } else {
+                            grab();
+                        }
+                    }, { once: true });
+                    v.addEventListener('error', () => finish(new Error('视频解码失败')), { once: true });
+                    v.src = objUrl;
+                });
+            } finally {
+                URL.revokeObjectURL(objUrl);
+            }
+        };
+
+        return tryFromVideo().catch(err => {
+            if (posterUrl) {
+                return fetchMediaBlob(posterUrl, noReferrer).then(blobToPngBlob);
+            }
+            throw err;
+        });
+    }
+
+    async function copyCurrentLightboxImage() {
+        const cur = state.lightbox?.images?.[state.lightbox.index];
+        if (!cur?.url) return;
+        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+            showToast('当前浏览器不支持直接复制图像，请使用「下载」或「复制链接」', 2400);
+            return;
+        }
+        if (lightboxMediaActionBusy) {
+            showToast('正在处理中，请稍候…', 1400);
+            return;
+        }
+        const isVideo = cur.mediaType === 'video' || isVideoMediaUrl(cur.url);
+        const isGifImg = !isVideo && isAnimatedGifImageUrl(cur.url);
+        lightboxMediaActionBusy = true;
+        try {
+            const pngPromise = isVideo
+                ? captureVideoFrameAsPng(
+                    cur.url,
+                    els.lightboxVideo?.currentTime || 0,
+                    cur.poster || '',
+                    Boolean(cur.noReferrer)
+                )
+                : fetchMediaBlob(cur.url, Boolean(cur.noReferrer)).then(blobToPngBlob);
+            try {
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngPromise })]);
+            } catch {
+                const resolvedPng = await pngPromise;
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': resolvedPng })]);
+            }
+            if (isVideo || isGifImg) {
+                showToast('已复制静态帧（浏览器剪贴板不支持动图，保留动效请点「下载」）', 2600);
+            } else {
+                showToast('已复制图片到剪贴板', 1600);
+            }
+        } catch (err) {
+            showToast(`复制失败：${err instanceof Error ? err.message : '请检查剪贴板权限'}`, 2400);
+        } finally {
+            lightboxMediaActionBusy = false;
+        }
+    }
 
     function isLightboxSessionActive(sessionId) {
         return Boolean(
@@ -6428,16 +6999,29 @@
         }
     }
 
-    function extractRawUrlsFromHtml(html) {
+    function extractRawMediaFromHtml(html) {
         if (!html) return [];
         const tpl = document.createElement('template');
         tpl.innerHTML = html;
-        const urls = [];
-        for (const img of tpl.content.querySelectorAll('.bb-img')) {
-            const fullUrl = img.getAttribute('data-full-src') || img.getAttribute('src') || '';
-            if (fullUrl) urls.push(fullUrl);
+        const items = [];
+        for (const el of tpl.content.querySelectorAll('.bb-img, .bb-video')) {
+            const fullUrl = el.getAttribute('data-full-src') || el.getAttribute('src') || '';
+            if (!fullUrl) continue;
+            const isVideo = el.classList.contains('bb-video') || isVideoMediaUrl(fullUrl);
+            const poster = isVideo ? (el.getAttribute('data-poster') || el.getAttribute('poster') || '') : '';
+            const isGifVideo = isVideo ? (el.getAttribute('data-is-gif-video') === '1' || isGifVideoUrl(fullUrl)) : false;
+            const fallbackUrl = !isVideo ? (el.getAttribute('src') || '') : '';
+            const noReferrer = !isVideo && (el.getAttribute('referrerpolicy') === 'no-referrer' || !isInternalMediaUrl(fullUrl));
+            items.push({
+                url: fullUrl,
+                mediaType: isVideo ? 'video' : 'image',
+                poster,
+                isGifVideo,
+                fallbackUrl,
+                noReferrer,
+            });
         }
-        return urls;
+        return items;
     }
 
     function extractRawPageImageItems(posts, page, tid) {
@@ -6448,13 +7032,13 @@
             const lou = Number(post.lou ?? 0);
             const authorid = !post.isAnony && Number(post.authorid) > 0 ? Number(post.authorid) : 0;
             const authorName = post.authorName || '';
-            const bodyUrls = extractRawUrlsFromHtml(parseBBCode(post.content, post.attachs));
-            for (const url of bodyUrls) {
-                const key = makeLightboxImgKey(pid, url);
+            const bodyMedia = extractRawMediaFromHtml(parseBBCode(post.content, post.attachs));
+            for (const media of bodyMedia) {
+                const key = makeLightboxImgKey(pid, media.url);
                 if (seen.has(key)) continue;
                 seen.add(key);
                 items.push({
-                    url,
+                    ...media,
                     pid,
                     lou,
                     page,
@@ -6471,13 +7055,13 @@
             if (Array.isArray(post.comments) && post.comments.length) {
                 for (const c of post.comments) {
                     const cAuthorId = !c.isAnony && Number(c.authorid) > 0 ? Number(c.authorid) : 0;
-                    const cUrls = extractRawUrlsFromHtml(parseBBCode(c.content));
-                    for (const url of cUrls) {
-                        const key = makeLightboxImgKey(pid, url);
+                    const cMedia = extractRawMediaFromHtml(parseBBCode(c.content));
+                    for (const media of cMedia) {
+                        const key = makeLightboxImgKey(pid, media.url);
                         if (seen.has(key)) continue;
                         seen.add(key);
                         items.push({
-                            url,
+                            ...media,
                             pid,
                             lou,
                             page,
@@ -6508,6 +7092,11 @@
             return true;
         }).map(item => ({
             url: item.url,
+            mediaType: item.mediaType || (isVideoMediaUrl(item.url) ? 'video' : 'image'),
+            poster: item.poster || '',
+            isGifVideo: Boolean(item.isGifVideo),
+            fallbackUrl: item.fallbackUrl || '',
+            noReferrer: Boolean(item.noReferrer),
             pid: item.pid,
             lou: item.lou,
             page: item.page,
@@ -6516,11 +7105,21 @@
         }));
     }
 
-    function collectDomLightboxEntry(img, tid) {
-        const floorEl = img.closest('.floor-card');
-        const url = img.dataset.fullSrc || img.src;
+    function collectDomLightboxEntry(el, tid) {
+        const floorEl = el.closest('.floor-card');
+        const url = el.dataset.fullSrc || el.getAttribute('src') || el.src || '';
+        const isVideo = el.classList.contains('bb-video') || isVideoMediaUrl(url);
+        const poster = isVideo ? (el.dataset.poster || el.getAttribute('poster') || '') : '';
+        const isGifVideo = isVideo ? (el.dataset.isGifVideo === '1' || isGifVideoUrl(url)) : false;
+        const fallbackUrl = !isVideo ? (el.getAttribute('src') || '') : '';
+        const noReferrer = !isVideo && (el.getAttribute('referrerpolicy') === 'no-referrer' || !isInternalMediaUrl(url));
         return {
             url,
+            mediaType: isVideo ? 'video' : 'image',
+            poster,
+            isGifVideo,
+            fallbackUrl,
+            noReferrer,
             pid: Number(floorEl?.dataset.pid) || 0,
             lou: floorEl?.dataset.lou !== undefined ? Number(floorEl.dataset.lou) : 0,
             page: Number(floorEl?.dataset.page) || state.readerPage || 1,
@@ -6529,37 +7128,52 @@
         };
     }
 
-    function openLightbox(clickedImg) {
+    function stopLightboxVideo() {
+        const vid = els.lightboxVideo;
+        if (!vid) return;
+        try { vid.pause(); } catch { /* ignore */ }
+        vid.classList.remove('dragging', 'zoomed');
+        vid.style.transform = '';
+        if (vid.dataset.currentSrc) {
+            delete vid.dataset.currentSrc;
+            vid.removeAttribute('src');
+            vid.removeAttribute('poster');
+            try { vid.load(); } catch { /* ignore */ }
+        }
+        vid.hidden = true;
+    }
+
+    function openLightbox(clickedMedia) {
         closeLightbox();
         const tid = Number(state.activeTid) || 0;
         const authorid = Number(state.readerAuthorId) || 0;
         const authorName = state.readerAuthorName || '';
-        const allImgs = [...els.readerInner.querySelectorAll('.bb-img')];
-        const clickedIsBlocked = Boolean(clickedImg.closest('.is-blocked-floor, .is-blocked-comment'));
+        const allMedia = [...els.readerInner.querySelectorAll('.bb-img, .bb-video')];
+        const clickedIsBlocked = Boolean(clickedMedia.closest('.is-blocked-floor, .is-blocked-comment'));
 
         const images = [];
         const seenKeys = new Set();
         let startIdx = 0;
 
-        for (const img of allImgs) {
-            if (img.closest('.is-blocked-floor, .is-blocked-comment')) continue;
-            const entry = collectDomLightboxEntry(img, tid);
+        for (const el of allMedia) {
+            if (el.closest('.is-blocked-floor, .is-blocked-comment')) continue;
+            const entry = collectDomLightboxEntry(el, tid);
             if (!entry.url) continue;
             const key = makeLightboxImgKey(entry.pid, entry.url);
             if (seenKeys.has(key)) {
-                if (img === clickedImg) {
+                if (el === clickedMedia) {
                     const existingIdx = images.findIndex(it => makeLightboxImgKey(it.pid, it.url) === key);
                     if (existingIdx >= 0) startIdx = existingIdx;
                 }
                 continue;
             }
             seenKeys.add(key);
-            if (img === clickedImg) startIdx = images.length;
+            if (el === clickedMedia) startIdx = images.length;
             images.push(entry);
         }
 
         if (clickedIsBlocked || !images.length) {
-            const clickedEntry = collectDomLightboxEntry(clickedImg, tid);
+            const clickedEntry = collectDomLightboxEntry(clickedMedia, tid);
             if (clickedIsBlocked) {
                 images.splice(0, images.length, clickedEntry);
                 seenKeys.clear();
@@ -6608,7 +7222,10 @@
             pendingDir: 0,
             sessionId,
             errorCount: 0,
+            doneBannerCount: -1,
+            doneBannerHidden: false,
         };
+        clearLightboxStatusFadeTimer();
         lightboxLastPreloadUrl = '';
         els.lightbox.classList.add('open');
         renderLightbox();
@@ -6620,11 +7237,14 @@
 
     function closeLightbox() {
         clearLightboxStreamTimer();
+        clearLightboxStatusFadeTimer();
+        stopLightboxVideo();
         if (state.lightbox) {
             state.lightbox.sessionId = ++lightboxSessionSeq;
             state.lightbox.pendingDir = 0;
         }
         if (els.lightbox) els.lightbox.classList.remove('open');
+        if (els.lightboxStatus) els.lightboxStatus.classList.remove('show');
         if (els.lightboxImg) els.lightboxImg.classList.remove('dragging', 'zoomed');
     }
 
@@ -6832,16 +7452,71 @@
         const { images, index, scale, panX = 0, panY = 0 } = lb;
         const cur = images[index] || null;
         const url = cur?.url || '';
-        if (els.lightboxImg.getAttribute('src') !== url) {
-            els.lightboxImg.src = url;
+        const isVideo = Boolean(url && (cur?.mediaType === 'video' || isVideoMediaUrl(url)));
+
+        if (isVideo && els.lightboxVideo) {
+            els.lightboxImg.hidden = true;
+            els.lightboxImg.classList.remove('dragging', 'zoomed');
+            els.lightboxVideo.hidden = false;
+            if (els.lightboxVideo.dataset.currentSrc !== url) {
+                try { els.lightboxVideo.pause(); } catch { /* ignore */ }
+                els.lightboxVideo.dataset.currentSrc = url;
+                if (cur.poster) {
+                    els.lightboxVideo.poster = cur.poster;
+                } else {
+                    els.lightboxVideo.removeAttribute('poster');
+                }
+                const isGif = Boolean(cur.isGifVideo || isGifVideoUrl(url));
+                els.lightboxVideo.loop = isGif;
+                els.lightboxVideo.muted = isGif;
+                els.lightboxVideo.src = url;
+                const playPromise = els.lightboxVideo.play();
+                if (playPromise && typeof playPromise.catch === 'function') {
+                    playPromise.catch(() => {
+                        if (!els.lightboxVideo.muted) {
+                            els.lightboxVideo.muted = true;
+                            els.lightboxVideo.play().catch(() => {});
+                        }
+                    });
+                }
+            }
+            els.lightboxVideo.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${scale})`;
+            els.lightboxVideo.classList.toggle('zoomed', scale > 1);
+        } else {
+            stopLightboxVideo();
+            els.lightboxImg.hidden = false;
+            els.lightboxImg.referrerPolicy = cur?.noReferrer ? 'no-referrer' : '';
+            els.lightboxImg.dataset.fallbackSrc = cur?.fallbackUrl || '';
+            if (els.lightboxImg.getAttribute('src') !== url) {
+                delete els.lightboxImg.dataset.retriedFallback;
+                els.lightboxImg.src = url;
+            }
+            els.lightboxImg.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${scale})`;
+            els.lightboxImg.classList.toggle('zoomed', scale > 1);
         }
-        els.lightboxImg.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${scale})`;
-        els.lightboxImg.classList.toggle('zoomed', scale > 1);
+
         els.lightboxCounter.textContent = `${images.length ? index + 1 : 0} / ${images.length}`;
         if (els.lightboxZoomReset) {
-            els.lightboxZoomReset.textContent = scale === 1 ? '1:1' : `${Math.round(scale * 100)}%`;
+            els.lightboxZoomReset.textContent = `${Math.round(scale * 100)}%`;
         }
         els.lightboxOrigLink.href = url || '#';
+        els.lightboxOrigLink.textContent = isVideo
+            ? (cur?.isGifVideo || isGifVideoUrl(url) ? '原动图' : '原视频')
+            : '原图';
+        if (els.lbCopyImg) {
+            const isAnimated = isVideo || isAnimatedGifImageUrl(url);
+            els.lbCopyImg.classList.remove('is-disabled');
+            els.lbCopyImg.textContent = isAnimated ? '📋 复制静帧' : '📋 复制图片';
+            els.lbCopyImg.title = isAnimated
+                ? '复制当前静态画面帧（浏览器剪贴板仅支持静态图，保留动效请点击下载）'
+                : '复制当前图片到剪贴板';
+        }
+        if (els.lbDownload) {
+            els.lbDownload.title = isVideo ? '下载当前动图/视频' : '下载当前图片';
+        }
+        if (els.lbCopyLink) {
+            els.lbCopyLink.title = isVideo ? '复制当前视频链接' : '复制当前图像链接';
+        }
 
         if (els.lbJumpFloor) {
             if (cur?.pid) {
@@ -6864,29 +7539,65 @@
 
         if (els.lightboxStatus) {
             let statusText = '';
+            let isDoneBanner = false;
             if (lb.pendingDir === 1) {
-                statusText = `正在加载后续图片…（扫描第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
+                statusText = `正在加载后续媒体…（扫描第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
             } else if (lb.pendingDir === -1) {
                 statusText = lb.phase === 'forward'
                     ? `将在后半加载完后向前加载…（当前第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`
-                    : `正在向前加载图片…（第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
+                    : `正在向前加载媒体…（第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
             } else if (lb.phase === 'forward') {
-                statusText = `后台流式加载后续图片…（第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
+                statusText = `后台流式加载后续媒体…（第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
             } else if (lb.phase === 'backward') {
-                statusText = `已到末尾，正在向前补全图片…（第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
+                statusText = `已到末尾，正在向前补全媒体…（第 ${lb.currentScanPage || '?'}/${lb.totalPages} 页）`;
             } else if (lb.phase === 'error') {
-                statusText = `后台加载部分中断（已加载 ${images.length} 张）`;
+                statusText = `后台加载部分中断（已加载 ${images.length} 项）`;
             } else if (lb.phase === 'done' && lb.totalPages > 1) {
-                statusText = `已加载全帖全部 ${images.length} 张图片`;
+                isDoneBanner = true;
+                statusText = `已加载全帖全部 ${images.length} 项图片/动图`;
             }
-            els.lightboxStatus.textContent = statusText;
-            els.lightboxStatus.classList.toggle('show', Boolean(statusText));
+
+            if (isDoneBanner) {
+                if (lb.doneBannerCount !== images.length) {
+                    lb.doneBannerCount = images.length;
+                    lb.doneBannerHidden = false;
+                    els.lightboxStatus.textContent = statusText;
+                    els.lightboxStatus.classList.add('show');
+                    const activeSession = lb.sessionId;
+                    clearLightboxStatusFadeTimer();
+                    lightboxStatusFadeTimer = setTimeout(() => {
+                        lightboxStatusFadeTimer = null;
+                        if (isLightboxSessionActive(activeSession)) {
+                            state.lightbox.doneBannerHidden = true;
+                            els.lightboxStatus?.classList.remove('show');
+                        }
+                    }, 5000);
+                } else if (!lb.doneBannerHidden) {
+                    els.lightboxStatus.textContent = statusText;
+                    els.lightboxStatus.classList.add('show');
+                } else {
+                    els.lightboxStatus.classList.remove('show');
+                }
+            } else {
+                clearLightboxStatusFadeTimer();
+                lb.doneBannerCount = -1;
+                lb.doneBannerHidden = false;
+                if (statusText) {
+                    els.lightboxStatus.textContent = statusText;
+                    els.lightboxStatus.classList.add('show');
+                } else {
+                    els.lightboxStatus.classList.remove('show');
+                }
+            }
         }
 
-        const nextUrl = images[index + 1]?.url || '';
-        if (nextUrl && nextUrl !== lightboxLastPreloadUrl) {
+        const nextItem = images[index + 1];
+        const nextUrl = nextItem?.url || '';
+        const nextIsVideo = Boolean(nextItem && (nextItem.mediaType === 'video' || isVideoMediaUrl(nextUrl)));
+        if (nextUrl && !nextIsVideo && nextUrl !== lightboxLastPreloadUrl) {
             lightboxLastPreloadUrl = nextUrl;
             const preload = new Image();
+            if (nextItem.noReferrer) preload.referrerPolicy = 'no-referrer';
             preload.src = nextUrl;
         }
     }
@@ -7164,42 +7875,6 @@
 
                     <div class="left-footer">
                         <div class="user-popover" id="user-popover">
-                            <div class="pop-group-label">外观主题</div>
-                            <div class="seg-control">
-                                <button type="button" class="seg-btn" data-set-theme="light">浅色</button>
-                                <button type="button" class="seg-btn" data-set-theme="dark">深色</button>
-                                <button type="button" class="seg-btn" data-set-theme="warm">NGA黄</button>
-                            </div>
-
-                            <div class="pop-group-label">阅读字号</div>
-                            <div class="seg-control">
-                                <button type="button" class="seg-btn" data-set-font="sm">紧凑</button>
-                                <button type="button" class="seg-btn" data-set-font="md">标准</button>
-                                <button type="button" class="seg-btn" data-set-font="lg">大字</button>
-                            </div>
-
-                            <div class="pop-group-label">显示字体</div>
-                            <div class="pop-select-wrap">
-                                <select class="pop-select" id="font-family-select" title="选择界面与阅读字体">
-                                    ${fontOptionsHtml}
-                                </select>
-                                <div class="custom-font-row" id="custom-font-row">
-                                    <input type="text" class="pop-input" id="custom-font-input" list="local-fonts-datalist" placeholder="输入系统字体名，如 更纱黑体">
-                                    <button type="button" class="pop-mini-btn" id="detect-fonts-btn" title="读取本机已安装字体供下拉选择">读取</button>
-                                    <datalist id="local-fonts-datalist"></datalist>
-                                </div>
-                            </div>
-
-                            <div class="pop-group-label">字体字重</div>
-                            <div class="seg-control cols-5">
-                                <button type="button" class="seg-btn" data-set-weight="300" title="细体 Light (300)">细体</button>
-                                <button type="button" class="seg-btn" data-set-weight="400" title="常规 Regular (400)">常规</button>
-                                <button type="button" class="seg-btn" data-set-weight="500" title="适中 Medium (500)">适中</button>
-                                <button type="button" class="seg-btn" data-set-weight="600" title="半粗 SemiBold (600)">半粗</button>
-                                <button type="button" class="seg-btn" data-set-weight="700" title="粗体 Bold (700)">粗体</button>
-                            </div>
-
-                            <div class="pop-divider"></div>
                             <div class="checkin-row">
                                 <button type="button" class="checkin-main-btn" id="checkin-main-btn" title="点击立即执行 NGA 每日签到或刷新连签统计">
                                     <span id="checkin-btn-label">📅 每日签到</span>
@@ -7207,34 +7882,39 @@
                                 </button>
                                 <button type="button" class="checkin-auto-btn active" id="auto-checkin-btn" title="开启后每天首次打开 NGA 自动在后台完成签到">自动: 开</button>
                             </div>
-                            <button type="button" class="pop-item" data-menu-action="favor">
-                                <span>⭐ 我的收藏帖子</span>
-                            </button>
-                            <button type="button" class="pop-item" data-menu-action="history">
-                                <span>🕘 本地浏览历史</span>
-                            </button>
+                            <div class="pop-divider"></div>
                             <button type="button" class="pop-item" data-menu-action="messages">
                                 <span>🔔 消息与回复提醒</span>
                             </button>
                             <button type="button" class="pop-item" data-menu-action="pm">
                                 <span>✉️ 站内短消息 (私信)</span>
                             </button>
+                            <button type="button" class="pop-item" data-menu-action="favor">
+                                <span>⭐ 我的收藏帖子</span>
+                            </button>
+                            <button type="button" class="pop-item" data-menu-action="history">
+                                <span>🕘 本地浏览历史</span>
+                            </button>
+                            <div class="pop-divider"></div>
+                            <button type="button" class="pop-item" data-menu-action="settings">
+                                <span>⚙️ 外观与阅读设置</span>
+                            </button>
                             <button type="button" class="pop-item" data-menu-action="userManage">
                                 <span>👥 备注与屏蔽管理</span>
                             </button>
+                            <div class="pop-divider"></div>
                             <button type="button" class="pop-item" data-menu-action="login">
                                 <span>🔑 登录 NGA 账号</span>
                             </button>
                             <button type="button" class="pop-item" data-menu-action="logout" style="display:none">
                                 <span>🚪 退出当前账号</span>
                             </button>
-                            <div class="pop-divider"></div>
                             <button type="button" class="pop-item" data-menu-action="native">
                                 <span>↩️ 切换回原版网页</span>
                             </button>
                         </div>
 
-                        <button type="button" class="user-trigger" id="user-trigger" title="用户菜单与外观设置">
+                        <button type="button" class="user-trigger" id="user-trigger" title="用户菜单与设置">
                             <div class="avatar-wrap" id="user-avatar"><span>访</span></div>
                             <div class="user-info">
                                 <div class="user-name" id="user-name">加载中…</div>
@@ -7373,25 +8053,87 @@
                     </div>
                 </div>
 
-                <!-- 全屏图片缩放灯箱（支持后台流式加载与楼层定位） -->
+                <!-- 全屏图片与动图视频缩放灯箱（支持滚轮翻图、Ctrl+滚轮缩放、后台流式加载与楼层定位） -->
                 <div class="lightbox" id="lightbox">
                     <div class="lightbox-status" id="lightbox-status"></div>
+                    <button type="button" class="lightbox-close-top" id="lb-close-top" title="关闭看图 (Esc)">✕</button>
                     <div class="lightbox-img-wrap" id="lightbox-wrap">
                         <img class="lightbox-img" id="lightbox-img" src="" alt="" draggable="false">
+                        <video class="lightbox-video" id="lightbox-video" playsinline controls preload="auto" hidden></video>
                     </div>
                     <div class="lightbox-bar">
-                        <button type="button" class="lb-btn" id="lb-prev">◀ 上一张</button>
-                        <span id="lightbox-counter">1 / 1</span>
-                        <button type="button" class="lb-btn" id="lb-next">下一张 ▶</button>
-                        <span>|</span>
+                        <div class="lb-nav-group">
+                            <button type="button" class="lb-btn" id="lb-prev" title="上一张 (滚轮上滚 / ←)">◀ 上一张</button>
+                            <span class="lb-counter" id="lightbox-counter">1 / 1</span>
+                            <button type="button" class="lb-btn" id="lb-next" title="下一张 (滚轮下滚 / →)">下一张 ▶</button>
+                        </div>
+                        <span class="lb-sep">|</span>
                         <button type="button" class="lb-btn lb-floor-btn" id="lb-jump-floor" title="关闭看图并定位到图片所在楼层">定位楼层</button>
-                        <span>|</span>
-                        <button type="button" class="lb-btn" id="lb-zoom-out" title="缩小">－</button>
-                        <button type="button" class="lb-btn" id="lb-zoom-reset" title="点击重置缩放与位置">1:1</button>
-                        <button type="button" class="lb-btn" id="lb-zoom-in" title="放大">＋</button>
-                        <span>|</span>
-                        <a class="lb-btn" id="lb-orig-link" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none">原图</a>
-                        <button type="button" class="lb-btn" id="lb-close">✕ 关闭</button>
+                        <span class="lb-sep">|</span>
+                        <button type="button" class="lb-btn" id="lb-zoom-out" title="缩小 (Ctrl + 滚轮)">－</button>
+                        <button type="button" class="lb-btn lb-zoom-val" id="lb-zoom-reset" title="点击重置为 100%">100%</button>
+                        <button type="button" class="lb-btn" id="lb-zoom-in" title="放大 (Ctrl + 滚轮)">＋</button>
+                        <span class="lb-sep">|</span>
+                        <button type="button" class="lb-btn" id="lb-download" title="下载当前图片">⬇ 下载</button>
+                        <button type="button" class="lb-btn" id="lb-copy-link" title="复制当前图像链接">🔗 复制链接</button>
+                        <button type="button" class="lb-btn" id="lb-copy-img" title="复制当前图片到剪贴板">📋 复制图片</button>
+                        <a class="lb-btn lb-orig-btn" id="lb-orig-link" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none">原图</a>
+                        <span class="lb-sep">|</span>
+                        <button type="button" class="lb-btn" id="lb-close" title="关闭看图 (Esc)">✕ 关闭</button>
+                    </div>
+                </div>
+
+                <!-- 外观与阅读设置模态框 -->
+                <div class="modal-backdrop" id="settings-modal">
+                    <div class="modal-card compact">
+                        <div class="modal-head">
+                            <span class="modal-title">⚙️ 外观与阅读设置</span>
+                            <button type="button" class="icon-btn" id="close-settings-btn">✕</button>
+                        </div>
+                        <div class="modal-body settings-modal-body">
+                            <div class="settings-section">
+                                <div class="settings-label">外观主题</div>
+                                <div class="seg-control">
+                                    <button type="button" class="seg-btn" data-set-theme="light">浅色</button>
+                                    <button type="button" class="seg-btn" data-set-theme="dark">深色</button>
+                                    <button type="button" class="seg-btn" data-set-theme="warm">NGA黄</button>
+                                </div>
+                            </div>
+
+                            <div class="settings-section">
+                                <div class="settings-label">阅读字号</div>
+                                <div class="seg-control">
+                                    <button type="button" class="seg-btn" data-set-font="sm">紧凑</button>
+                                    <button type="button" class="seg-btn" data-set-font="md">标准</button>
+                                    <button type="button" class="seg-btn" data-set-font="lg">大字</button>
+                                </div>
+                            </div>
+
+                            <div class="settings-section">
+                                <div class="settings-label">显示字体</div>
+                                <div class="pop-select-wrap" style="margin:0">
+                                    <select class="pop-select" id="font-family-select" title="选择界面与阅读字体">
+                                        ${fontOptionsHtml}
+                                    </select>
+                                    <div class="custom-font-row" id="custom-font-row">
+                                        <input type="text" class="pop-input" id="custom-font-input" list="local-fonts-datalist" placeholder="输入系统字体名，如 更纱黑体">
+                                        <button type="button" class="pop-mini-btn" id="detect-fonts-btn" title="读取本机已安装字体供下拉选择">读取</button>
+                                        <datalist id="local-fonts-datalist"></datalist>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="settings-section">
+                                <div class="settings-label">字体字重</div>
+                                <div class="seg-control cols-5">
+                                    <button type="button" class="seg-btn" data-set-weight="300" title="细体 Light (300)">细体</button>
+                                    <button type="button" class="seg-btn" data-set-weight="400" title="常规 Regular (400)">常规</button>
+                                    <button type="button" class="seg-btn" data-set-weight="500" title="适中 Medium (500)">适中</button>
+                                    <button type="button" class="seg-btn" data-set-weight="600" title="半粗 SemiBold (600)">半粗</button>
+                                    <button type="button" class="seg-btn" data-set-weight="700" title="粗体 Bold (700)">粗体</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -7558,14 +8300,22 @@
 
             lightbox: q('lightbox'),
             lightboxStatus: q('lightbox-status'),
+            lbCloseTop: q('lb-close-top'),
             lightboxWrap: q('lightbox-wrap'),
             lightboxImg: q('lightbox-img'),
+            lightboxVideo: q('lightbox-video'),
             lightboxCounter: q('lightbox-counter'),
             lbPrev: q('lb-prev'),
             lbNext: q('lb-next'),
             lbJumpFloor: q('lb-jump-floor'),
             lightboxZoomReset: q('lb-zoom-reset'),
+            lbDownload: q('lb-download'),
+            lbCopyLink: q('lb-copy-link'),
+            lbCopyImg: q('lb-copy-img'),
             lightboxOrigLink: q('lb-orig-link'),
+
+            settingsModal: q('settings-modal'),
+            closeSettingsBtn: q('close-settings-btn'),
 
             userHoverCard: q('user-hover-card'),
             ucardChar: q('ucard-char'),
@@ -7695,6 +8445,13 @@
         });
 
         els.boardList.addEventListener('click', e => {
+            const dismissTempBtn = e.target.closest('[data-dismiss-temp]');
+            if (dismissTempBtn && state.tempBoard) {
+                e.stopPropagation();
+                state.tempBoard = null;
+                renderBoardList();
+                return;
+            }
             const pinBtn = e.target.closest('[data-pin-temp]');
             if (pinBtn && state.tempBoard) {
                 e.stopPropagation();
@@ -8008,20 +8765,11 @@
             }
         });
 
-        els.userPopover.addEventListener('click', e => {
-            if (e.target.closest('#checkin-main-btn')) {
-                performDailyCheckIn({ silent: false });
-                return;
-            }
-            if (e.target.closest('#auto-checkin-btn')) {
-                e.stopPropagation();
-                state.autoCheckIn = !state.autoCheckIn;
-                Store.set('autoCheckIn', state.autoCheckIn);
-                renderUserBar();
-                showToast(state.autoCheckIn ? '已开启每日自动签到' : '已关闭每日自动签到');
-                if (state.autoCheckIn && state.user.loggedIn && !getCurrentUserCheckInRecord()) {
-                    performDailyCheckIn({ silent: true });
-                }
+        // 外观与阅读设置模态框事件
+        els.closeSettingsBtn.addEventListener('click', () => els.settingsModal.classList.remove('open'));
+        els.settingsModal.addEventListener('click', e => {
+            if (e.target === els.settingsModal) {
+                els.settingsModal.classList.remove('open');
                 return;
             }
             const themeBtn = e.target.closest('[data-set-theme]');
@@ -8043,6 +8791,23 @@
                 state.fontWeight = String(weightBtn.dataset.setWeight || '700');
                 Store.set('fontWeight', state.fontWeight);
                 applyShellAttributes();
+            }
+        });
+
+        els.userPopover.addEventListener('click', e => {
+            if (e.target.closest('#checkin-main-btn')) {
+                performDailyCheckIn({ silent: false });
+                return;
+            }
+            if (e.target.closest('#auto-checkin-btn')) {
+                e.stopPropagation();
+                state.autoCheckIn = !state.autoCheckIn;
+                Store.set('autoCheckIn', state.autoCheckIn);
+                renderUserBar();
+                showToast(state.autoCheckIn ? '已开启每日自动签到' : '已关闭每日自动签到');
+                if (state.autoCheckIn && state.user.loggedIn && !getCurrentUserCheckInRecord()) {
+                    performDailyCheckIn({ silent: true });
+                }
                 return;
             }
             const actionBtn = e.target.closest('[data-menu-action]');
@@ -8057,6 +8822,9 @@
                 switchSpecialList('messages', false);
             } else if (act === 'pm') {
                 openNativeModal({ title: '站内短消息（私信）', url: '/nuke.php?func=message', mode: 'message' });
+            } else if (act === 'settings') {
+                applyShellAttributes();
+                els.settingsModal.classList.add('open');
             } else if (act === 'userManage') {
                 state.userManageTab = 'remarks';
                 renderUserManageModal();
@@ -8528,7 +9296,21 @@
                 return;
             }
 
-            // 点击正文图片 -> 打开全屏灯箱
+            // 点击正文图片 / 动图视频 / 视频“看图”按钮 -> 打开全屏灯箱
+            const openVideoBtn = e.target.closest('[data-open-video-lightbox]');
+            if (openVideoBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const vid = openVideoBtn.closest('.bb-video-wrap')?.querySelector('.bb-video');
+                if (vid) openLightbox(vid);
+                return;
+            }
+            const videoEl = e.target.closest('.bb-video');
+            if (videoEl && videoEl.dataset.isGifVideo === '1') {
+                e.preventDefault();
+                openLightbox(videoEl);
+                return;
+            }
             const img = e.target.closest('.bb-img');
             if (img) {
                 openLightbox(img);
@@ -8634,43 +9416,76 @@
             if (e.target === els.nativeModal) closeNativeModal();
         });
 
-        // 全屏图片灯箱控制（支持滚轮定点缩放、双击切换放大、放大后鼠标拖拽平移、流式翻图与定位楼层）
-        let lbMoved = false;
+        // 全屏图片与动图视频灯箱控制（滚轮上下翻图、Ctrl+滚轮定点缩放、双击切换放大、放大后拖拽平移、屏蔽右键菜单、点击空白处不误退）
         shadow.getElementById('lb-close').addEventListener('click', closeLightbox);
-        els.lightbox.addEventListener('click', e => {
-            if (lbMoved) return;
-            if (e.target === els.lightbox || e.target === els.lightboxWrap) closeLightbox();
-        });
-        els.lightboxImg.addEventListener('mousedown', e => {
-            if (e.button !== 0 || state.lightbox.scale <= 1) return;
+        els.lbCloseTop?.addEventListener('click', closeLightbox);
+        els.lightbox.addEventListener('contextmenu', e => {
             e.preventDefault();
-            lbMoved = false;
-            const startX = e.clientX;
-            const startY = e.clientY;
-            const basePanX = state.lightbox.panX || 0;
-            const basePanY = state.lightbox.panY || 0;
-            els.lightboxImg.classList.add('dragging');
-            const onMove = ev => {
-                const dx = ev.clientX - startX;
-                const dy = ev.clientY - startY;
-                if (Math.abs(dx) > 3 || Math.abs(dy) > 3) lbMoved = true;
-                state.lightbox.panX = basePanX + dx;
-                state.lightbox.panY = basePanY + dy;
-                els.lightboxImg.style.transform = `translate3d(${state.lightbox.panX}px, ${state.lightbox.panY}px, 0) scale(${state.lightbox.scale})`;
-            };
-            const onUp = () => {
-                els.lightboxImg.classList.remove('dragging');
-                window.removeEventListener('mousemove', onMove);
-                window.removeEventListener('mouseup', onUp);
-                setTimeout(() => { lbMoved = false; }, 50);
-            };
-            window.addEventListener('mousemove', onMove);
-            window.addEventListener('mouseup', onUp);
         });
-        els.lightboxImg.addEventListener('dblclick', e => {
+        els.lbDownload?.addEventListener('click', downloadCurrentLightboxMedia);
+        els.lbCopyLink?.addEventListener('click', copyCurrentLightboxLink);
+        els.lbCopyImg?.addEventListener('click', copyCurrentLightboxImage);
+        els.lightboxImg.addEventListener('error', () => {
+            const fb = els.lightboxImg.dataset.fallbackSrc || '';
+            if (fb && els.lightboxImg.src !== fb && !els.lightboxImg.dataset.retriedFallback) {
+                els.lightboxImg.dataset.retriedFallback = '1';
+                els.lightboxImg.src = fb;
+            }
+        });
+        let imgPanMoved = false;
+        const bindLightboxPan = (mediaEl, isImg = false) => {
+            if (!mediaEl) return;
+            mediaEl.addEventListener('mousedown', e => {
+                if (e.button !== 0 || state.lightbox.scale <= 1) return;
+                e.preventDefault();
+                if (isImg) imgPanMoved = false;
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const basePanX = state.lightbox.panX || 0;
+                const basePanY = state.lightbox.panY || 0;
+                mediaEl.classList.add('dragging');
+                const onMove = ev => {
+                    const dx = ev.clientX - startX;
+                    const dy = ev.clientY - startY;
+                    if (isImg && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) imgPanMoved = true;
+                    state.lightbox.panX = basePanX + dx;
+                    state.lightbox.panY = basePanY + dy;
+                    mediaEl.style.transform = `translate3d(${state.lightbox.panX}px, ${state.lightbox.panY}px, 0) scale(${state.lightbox.scale})`;
+                };
+                const onUp = () => {
+                    mediaEl.classList.remove('dragging');
+                    window.removeEventListener('mousemove', onMove);
+                    window.removeEventListener('mouseup', onUp);
+                    if (isImg && imgPanMoved) {
+                        setTimeout(() => { imgPanMoved = false; }, 60);
+                    }
+                };
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onUp);
+            });
+        };
+        bindLightboxPan(els.lightboxImg, true);
+        bindLightboxPan(els.lightboxVideo, false);
+        els.lightboxImg.addEventListener('click', e => {
             e.stopPropagation();
-            const targetScale = state.lightbox.scale > 1.05 ? 1 : 2.2;
-            zoomLightboxAt(targetScale, e.clientX, e.clientY);
+            if (imgPanMoved) {
+                imgPanMoved = false;
+                return;
+            }
+            if (state.lightbox.scale > 1.05) {
+                zoomLightboxAt(1);
+                return;
+            }
+            const rect = els.lightboxImg.getBoundingClientRect();
+            const fitScale = (rect.width > 0 && rect.height > 0)
+                ? Math.min((window.innerWidth * 0.88) / rect.width, (window.innerHeight * 0.80) / rect.height)
+                : 2.2;
+            if (fitScale > 1.35) {
+                const targetScale = Math.min(4, Math.max(1.8, fitScale));
+                zoomLightboxAt(targetScale, window.innerWidth / 2, window.innerHeight / 2);
+            } else {
+                zoomLightboxAt(2.2, e.clientX, e.clientY);
+            }
         });
         shadow.getElementById('lb-prev').addEventListener('click', () => stepLightbox(-1));
         shadow.getElementById('lb-next').addEventListener('click', () => stepLightbox(1));
@@ -8687,22 +9502,46 @@
             state.lightbox.panY = 0;
             renderLightbox();
         });
+        let lbWheelStepAt = 0;
         els.lightbox.addEventListener('wheel', e => {
             e.preventDefault();
-            const factor = e.deltaY < 0 ? 1.18 : (1 / 1.18);
-            zoomLightboxAt(state.lightbox.scale * factor, e.clientX, e.clientY);
+            if (e.ctrlKey || e.metaKey) {
+                const factor = e.deltaY < 0 ? 1.18 : (1 / 1.18);
+                zoomLightboxAt(state.lightbox.scale * factor, e.clientX, e.clientY);
+                return;
+            }
+            if (Math.abs(e.deltaY) < 4) return;
+            const now = Date.now();
+            if (now - lbWheelStepAt < 160) return;
+            lbWheelStepAt = now;
+            stepLightbox(e.deltaY > 0 ? 1 : -1);
         }, { passive: false });
 
         window.addEventListener('keydown', e => {
             if (els.lightbox.classList.contains('open')) {
-                if (e.key === 'Escape') closeLightbox();
-                else if (e.key === 'ArrowLeft') stepLightbox(-1);
-                else if (e.key === 'ArrowRight') stepLightbox(1);
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    closeLightbox();
+                } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    stepLightbox(-1);
+                } else if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    stepLightbox(1);
+                } else if (e.key === ' ' && els.lightboxVideo && !els.lightboxVideo.hidden) {
+                    const activeEl = shadow.activeElement || document.activeElement;
+                    if (activeEl !== els.lightboxVideo && activeEl?.tagName !== 'BUTTON') {
+                        e.preventDefault();
+                        if (els.lightboxVideo.paused) els.lightboxVideo.play().catch(() => {});
+                        else els.lightboxVideo.pause();
+                    }
+                }
                 return;
             }
             if (e.key === 'Escape') {
                 if (els.nativeModal.classList.contains('open')) closeNativeModal();
                 if (els.addBoardModal.classList.contains('open')) els.addBoardModal.classList.remove('open');
+                if (els.settingsModal.classList.contains('open')) els.settingsModal.classList.remove('open');
                 if (els.userManageModal.classList.contains('open')) els.userManageModal.classList.remove('open');
                 closeUserHoverCard(true);
                 els.userPopover.classList.remove('open');
